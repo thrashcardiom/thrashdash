@@ -58,6 +58,8 @@ local MAX_FUEL = 15 -- the most filling stations and chargers one search sends b
 local FUEL_RADIUS_M = 3000 -- searched first (BeamNG.Earth reads the map round this far when asked)...
 local FUEL_WIDE_M = 25000 -- ...and, if that finds fewer than FUEL_ENOUGH, this far through the map data it already has
 local FUEL_ENOUGH = 3
+local MAX_LANES = 8 -- of a maneuver's lanes (a motorway junction has five or six)
+local MAX_ELEVATION = 150 -- the most points of the route's height profile (BeamNG.Earth gives about 120)
 local STEP_KEYS = { "type", "modifier", "name" } -- text kept (cut short); "exit", "offset" and "distance" are numbers
 
 local udp
@@ -267,6 +269,34 @@ local function lineOf(version, source)
   return thinned.points
 end
 
+-- A maneuver's lanes, left to right, as short text: "+left;straight|-right" is two lanes, the first one to be in ("+") with its
+-- arrows, the second not ("-"). nil when there is nothing usable.
+local function lanesOf(lanes)
+  if type(lanes) ~= "table" or #lanes < 1 or #lanes > MAX_LANES then return nil end
+  local out = {}
+  for i = 1, #lanes do
+    local lane = lanes[i]
+    if type(lane) ~= "table" or type(lane.valid) ~= "boolean" or type(lane.indications) ~= "table" then return nil end
+    local arrows = {}
+    for _, word in ipairs(lane.indications) do
+      if type(word) == "string" and word:match("^[a-z ]+$") and #word <= 20 and #arrows < 4 then arrows[#arrows + 1] = word end
+    end
+    out[i] = (lane.valid and "+" or "-") .. table.concat(arrows, ";")
+  end
+  return table.concat(out, "|")
+end
+
+-- The route's height profile: { metres along the route, metres up } pairs, for the dashboard's height graph.
+local function sendElevation(version, route)
+  if type(route.elev) ~= "table" or #route.elev < 2 or type(route.dist) ~= "number" then return end
+  local points = {}
+  for i = 1, math.min(#route.elev, MAX_ELEVATION) do
+    local p = route.elev[i]
+    if type(p) == "table" and type(p[1]) == "number" and type(p[2]) == "number" then points[#points + 1] = { p[1], p[2] } end
+  end
+  if #points >= 2 then send({ type = "geoelev", rt = clock, version = version, dist = route.dist, elev = points }) end
+end
+
 -- The planned route, for the dashboards and the maps (once per route, and now and then again): its line as [lat, lon] pairs, the
 -- destination, the stops still ahead, and the steps (above). One read of gpsRoute() serves both packets.
 local function sendRoute(a, gps)
@@ -285,6 +315,7 @@ local function sendRoute(a, gps)
     end
     if #points >= 2 then send({ type = "georoutepath", rt = clock, version = version, points = points, dest = placeOf(gps), waypoints = waypoints }) end
   end
+  sendElevation(version, route)
   if type(route.steps) ~= "table" then return end
   local steps = {}
   for i = 1, math.min(#route.steps, MAX_STEPS) do
@@ -294,6 +325,7 @@ local function sendRoute(a, gps)
       for _, key in ipairs(STEP_KEYS) do
         if type(step[key]) == "string" then out[key] = step[key]:sub(1, 60) end
       end
+      out.lanes = lanesOf(step.lanes)
       steps[#steps + 1] = out
     end
   end

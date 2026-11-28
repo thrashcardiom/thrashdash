@@ -468,6 +468,14 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
             got = await r.json()
         self.assertTrue(got["active"] and len(got["points"]) == 3 and got["dest"]["name"] == "Home" and got["game"] is True)
 
+    async def test_the_height_profile_can_be_looked_at_by_anyone(self):
+        async with self.http.get(f"{self.base}/route/elevation") as r:
+            self.assertEqual(await r.json(), {"active": False})
+        self.hub.ingest_packet({"v": V, "type": "geoelev", "version": 1, "dist": 900.0, "elev": [[0, 1], [900, 2]]})
+        self.hub.ingest_packet(progress())
+        async with self.http.get(f"{self.base}/route/elevation") as r:
+            self.assertEqual(await r.json(), {"active": True, "version": 1, "dist": 900.0, "elev": [[0.0, 1.0], [900.0, 2.0]]})
+
     async def test_setting_a_route_sends_the_stops_and_waits_for_the_games_word(self):
         async with self.http.post(f"{self.base}/route", json={"stops": [{"lat": -41.3, "lon": 174.8}, HOME]}, headers=self.h) as r:
             self.assertEqual((r.status, await r.json()), (200, {"ok": True}))

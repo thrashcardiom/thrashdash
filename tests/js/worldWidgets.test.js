@@ -215,7 +215,7 @@ test("the next-turn block is made from the relay's channels", () => {
     "geo.route.next.distance": 266, "geo.route.next.type": "fork", "geo.route.next.modifier": "slight left", "geo.route.next.street": "Aotea Quay",
     "geo.route.then.gap": 810, "geo.route.then.type": "roundabout", "geo.route.then.exit": 1,
   };
-  assert.deepEqual(nextTurn(values, km), { arrow: "↖", distance: "270 m", text: "Keep left at the fork onto Aotea Quay", then: "" }); // (810 m behind it: not worth a mention)
+  assert.deepEqual(nextTurn(values, km), { arrow: "↖", distance: "270 m", text: "Keep left at the fork onto Aotea Quay", then: "", lanes: null }); // (810 m behind it: not worth a mention)
   assert.equal(nextTurn({}, km), null);
   assert.equal(nextTurn({ "geo.route.next.type": 5 }, km), null);
 });

@@ -910,5 +910,41 @@ do
   check("only a proper request from the relay is acted on", #fuel() == 0, #fuel())
 end
 
+-- ---- lanes and the height profile ----------------------------------------------------------------------------------------------------
+local function routeSent(route)
+  local M = load()
+  installEarth({ gps = function() return { routeVersion = 9 } end, gpsRoute = function() return route end })
+  M.onExtensionLoaded()
+  for _ = 1, 3 do M.onUpdate(1) end
+  return ofType("geosteps")[1], ofType("geoelev")[1]
+end
+
+do
+  local function step(lanes) return { type = "turn", offset = 10, lanes = lanes } end
+  local nine = {}
+  for i = 1, 9 do nine[i] = { valid = true, indications = { "left" } } end
+  local steps = routeSent({ points = { { 1, 2 }, { 3, 4 } }, steps = {
+    step({ { valid = true, indications = { "left" } }, { valid = false, indications = { "straight", "slight right" } }, { valid = false, indications = {} } }),
+    step({}), step(nine), step({ { valid = "yes", indications = {} } }), step("lanes"),
+    step({ { valid = true, indications = { "left|right", 5, "UTURN", string.rep("a", 30), "merge to left" } } }),
+  } })
+  local s = steps and steps.steps or {}
+  check("a turn's lanes are sent left to right as short text", s[1] and s[1].lanes == "+left|-straight;slight right|-", s[1] and s[1].lanes)
+  check("no lanes, too many, or nonsense: nothing", s[2].lanes == nil and s[3].lanes == nil and s[4].lanes == nil and s[5].lanes == nil)
+  check("only plain arrow words are kept, so the text cannot be confused", s[6].lanes == "+merge to left", s[6].lanes)
+end
+
+do
+  local _, profile = routeSent({ points = { { 1, 2 }, { 3, 4 } }, dist = 5000, elev = { { 0, 10 }, { 100, 12.5 }, "junk", { "x", 1 }, { 200, 11 } } })
+  check("the height profile goes with the route: its version, length and points", profile and profile.version == 9 and profile.dist == 5000 and #profile.elev == 3 and profile.elev[2][2] == 12.5)
+  local long = {}
+  for i = 1, 400 do long[i] = { i, i } end
+  local _, capped = routeSent({ points = { { 1, 2 }, { 3, 4 } }, dist = 400, elev = long })
+  check("and is capped", capped and #capped.elev == 150)
+  local _, none = routeSent({ points = { { 1, 2 }, { 3, 4 } }, dist = 400 })
+  local _, short = routeSent({ points = { { 1, 2 }, { 3, 4 } }, dist = 400, elev = { { 0, 1 } } })
+  check("with no heights, or one, none are sent", none == nil and short == nil)
+end
+
 print(string.format("%d passed, %d failed", passed, failed))
 os.exit(failed == 0 and 0 or 1)

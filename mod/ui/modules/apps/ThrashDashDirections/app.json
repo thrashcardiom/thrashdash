@@ -1,0 +1,23 @@
+{
+  "domElement": "<thrashdash-directions></thrashdash-directions>",
+  "name": "ThrashDash: Directions",
+  "types": [
+    "ui.apps.categories.utility"
+  ],
+  "description": "The next turn of your BeamNG.Earth GPS route: arrow, distance, words, lanes, the next stop and a speaker button for spoken directions. Nothing shows until a route is set.",
+  "css": {
+    "top": "96px",
+    "left": "0px",
+    "right": "0px",
+    "margin": "auto",
+    "width": "480px",
+    "height": "210px"
+  },
+  "author": "ThrashDash",
+  "version": "1.0",
+  "directive": "thrashdashDirections",
+  "appName": "thrashdashDirections",
+  "category": "ThrashDash",
+  "isAuxiliary": false,
+  "interactive": "yes"
+}

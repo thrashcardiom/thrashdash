@@ -237,6 +237,95 @@ class PlanningTests(unittest.TestCase):
         self.assertEqual(self.at(1, version="x", planning=True), (True, False))
 
 
+WX = {"code": 61, "tempC": 14.5, "windMs": 5.0, "gustMs": 9.0, "rainMmH": 1.4, "snowCmH": 0.0, "visibilityM": 18000.0}
+
+
+class WeatherTests(unittest.TestCase):
+    def setUp(self):
+        self.hub = hub_with_car()
+        self.now = 100.0
+        patcher = mock.patch("thrashdash.hub.time.monotonic", side_effect=lambda: self.now)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def weather(self):
+        return {k[7:]: v for k, v in self.hub._geo_channels().items() if k.startswith("geo.wx.")}
+
+    def send(self, wx=None):
+        packet = info()
+        if wx is not None:
+            packet["wx"] = wx
+        self.hub.ingest_packet(packet)
+
+    def test_the_weather_becomes_channels(self):
+        self.send(WX)
+        self.assertEqual(self.weather(), {"code": 61.0, "temp": 14.5, "wind": 5.0, "gust": 9.0, "rain": 1.4, "snow": 0.0, "visibility": 18000.0})
+
+    def test_readings_without_weather_leave_it_alone_until_it_is_old(self):
+        self.send(WX)
+        for self.now in (105.0, 115.0, 124.0):
+            self.send()
+            self.assertEqual(self.weather()["temp"], 14.5)
+        self.now = 126.0
+        self.assertEqual(self.weather(), {})
+
+    def test_unbelievable_figures_are_left_out(self):
+        self.send({"tempC": 400, "windMs": -1, "gustMs": "x", "rainMmH": float("nan"), "code": 120, "snowCmH": True, "visibilityM": 500})
+        self.assertEqual(self.weather(), {"visibility": 500.0})
+        self.send("sunny")
+        self.assertEqual(self.weather(), {"visibility": 500.0})
+
+
+def elevation(version=1, dist=1000.0, points=None):
+    return {"v": PROTOCOL_VERSION, "type": "geoelev", "version": version, "dist": dist, "elev": points if points is not None else [[0, 10], [500, 30], [990, 20]]}
+
+
+class ElevationTests(unittest.TestCase):
+    def test_given_only_for_the_plan_it_belongs_to(self):
+        hub = hub_with_car()
+        self.assertEqual(hub.route_elevation(), {"active": False})
+        hub.ingest_packet(elevation(version=1))
+        hub.ingest_packet(route({"remaining": 900.0, "routeVersion": 2}))
+        self.assertEqual(hub.route_elevation(), {"active": True, "version": 2})
+        hub.ingest_packet(elevation(version=2))
+        self.assertEqual(hub.route_elevation(), {"active": True, "version": 2, "dist": 1000.0, "elev": [[0.0, 10.0], [500.0, 30.0], [990.0, 20.0]]})
+        self.assertEqual(hub._geo_route[0]["geo.route.version"], 2)
+
+    def test_only_points_going_forwards_at_real_heights_are_kept(self):
+        hub = hub_with_car()
+        hub.ingest_packet(elevation(points=[[0, 1], [0, 2], [10, 99999], [20, 3], [15, 4], "x", [30], [40, "y"], [50, 5]] + [[100 + i, 1] for i in range(500)]))
+        hub.ingest_packet(route({"remaining": 9.0, "routeVersion": 1}))
+        got = hub.route_elevation()["elev"]
+        self.assertEqual(got[:3], [[0.0, 1.0], [20.0, 3.0], [50.0, 5.0]])
+        self.assertLessEqual(len(got), 200)
+
+    def test_nonsense_is_refused(self):
+        hub = hub_with_car()
+        for bad in (elevation(version="x"), elevation(dist=0), elevation(dist=None), elevation(points=[]), elevation(points=[[0, 1]]), elevation(points="hills")):
+            hub.ingest_packet(bad)
+        self.assertEqual(hub.stats["rejected_elevation"], 6)
+
+
+class LaneTests(unittest.TestCase):
+    def lanes(self, text, which=0):
+        hub = hub_with_car()
+        steps = [{"type": "turn", "offset": 300, "modifier": "left"}, {"type": "turn", "offset": 600, "modifier": "right"}]
+        steps[which]["lanes"] = text
+        hub.ingest_packet({"v": PROTOCOL_VERSION, "type": "geosteps", "version": 1, "dist": 1000, "steps": steps})
+        hub.ingest_packet(route({"remaining": 900.0, "routeVersion": 1}))
+        return {k: v for k, v in hub._geo_route[0].items() if k.endswith("lanes")}
+
+    def test_the_next_turns_lanes_become_a_channel(self):
+        self.assertEqual(self.lanes("+left|-straight;slight right|-"), {"geo.route.next.lanes": "+left|-straight;slight right|-"})
+
+    def test_only_the_next_turns(self):
+        self.assertEqual(self.lanes("+left|-right", which=1), {})
+
+    def test_text_that_is_not_lanes_is_dropped(self):
+        for bad in ("left", "+<b>", "+left|", "|".join(["+left"] * 9), "+" + "a" * 300, 5, ["+left"], "+left\n-right"):
+            self.assertEqual(self.lanes(bad), {}, bad)
+
+
 class SimulatorTests(unittest.TestCase):
     def test_the_simulators_world_packets_are_accepted_and_cover_every_state(self):
         hub = hub_with_car()

@@ -52,6 +52,10 @@ Jost, Barlow Condensed and DSEG7 Classic are used under the SIL Open Font Licens
 
 The Trips page draws its map with [Leaflet](https://leafletjs.com/) 1.9.4, BSD-2-Clause, bundled as a plain file in [web/vendor/leaflet/](web/vendor/leaflet/) with its licence (`leaflet-LICENSE.txt` in the AppImage's licence folder); a trip shared as one html file (the Share button) contains a copy of Leaflet, with its licence notice inside the file. The map pictures themselves are not bundled: the page loads them from OpenStreetMap (street map, &copy; OpenStreetMap contributors, ODbL) and from EOX (satellite picture: Sentinel-2 cloudless 2016 by EOX IT Services GmbH, contains modified Copernicus Sentinel data 2016, CC BY 4.0), and shows their credits on the map.
 
+## Spoken directions
+
+The recordings the game mod speaks with (`mod/art/sound/thrashdash/`) are synthetic speech made with Piper voices; Piper itself is not included. Cori is based on Cori Samuel's readings in the Hi-Fi Multi-Speaker English TTS Dataset (NVIDIA Corporation, CC BY 4.0); the Australian voice on speaker p326 of the CSTR VCTK Corpus (University of Edinburgh, CC BY 4.0); Kathleen and Mike on CC0 datasets from OHF-Voice. Full credits: [mod/art/sound/thrashdash/CREDITS.txt](mod/art/sound/thrashdash/CREDITS.txt).
+
 ## Licence texts
 
 Each distinct licence text shipped by the Python packages above, once, with the packages it applies to.

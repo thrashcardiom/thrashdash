@@ -650,6 +650,12 @@ async def get_route(request):
     return web.json_response(state)
 
 
+async def get_route_elevation(request):
+    """The height profile of the route being driven: {active, version, dist, elev: [[m along, m up]...]} (dist and elev once the game
+    has sent them). Anyone may look."""
+    return web.json_response(request.app[HUB].route_elevation())
+
+
 async def set_route(request):
     """Set the GPS route through the given stops ({stops: [{lat, lon, name?}...]}, 1 to 11, the last the destination). The game plans it:
     this answers when the game has said whether it took the stops (a few seconds at most), not when the route is planned (it then appears
@@ -734,6 +740,7 @@ def add_routes(app):
     r.add_put("/api/configs/{id}", save_config)
     r.add_delete("/api/configs/{id}", delete_config)
     r.add_get("/api/route", get_route)
+    r.add_get("/api/route/elevation", get_route_elevation)
     r.add_post("/api/route", set_route)
     r.add_delete("/api/route", clear_route)
     r.add_post("/api/route/fuel", find_fuel)

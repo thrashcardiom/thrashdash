@@ -6,6 +6,7 @@ path as the real game, so what we test is what ships.
 """
 import json
 import math
+import re
 import time
 from collections import Counter, deque
 
@@ -32,6 +33,9 @@ GEO_TYPES = ("geo", "geoinfo", "geoevent", "geopoi")
 #   geo.route.active, .remaining (m), .eta (s), .off (m from the route), .name   from each `georoute` (every second)
 #   geo.route.planning and .replanning    true while Earth is making a plan (replanning: a new one for a route it already had)
 #   geo.route.stop.distance (m), .eta (s), .name, .number, .ahead    the next stop before the destination, while there is one
+#   geo.route.version                     which plan of the route this is (the height graph fetches its line when it changes)
+#   geo.route.next.lanes                  the next maneuver's lanes, where the map has them: "+left;straight|-right"
+#   geo.wx.code, .temp (C), .wind and .gust (m/s), .rain (mm/h), .snow (cm/h), .visibility (m)   the weather, every ten seconds
 #   lap.*                                 from the lap timer (laps.py), with every live position (ten a second)
 # They are the game's latest word and nothing more: a reading older than this is dropped rather than shown (the game may have
 # been paused, or closed), so a stale limit can never raise an alert.
@@ -47,6 +51,14 @@ PLAN_SHOW_S = 3.0  # a plan is shown for at least this long: Earth is often done
 MAX_STEPS = 200
 MAX_PATH_POINTS = 1500  # the route's line (trips.lua sends no more)
 MAX_STOPS = 12
+MAX_ELEVATION = 200  # points of a route's height profile (trips.lua sends no more than 150)
+HEIGHT_RANGE_M = (-1000.0, 10000.0)
+LANES_RE = re.compile(r"[+-][a-z ;]{0,60}(\|[+-][a-z ;]{0,60}){0,7}")
+MAX_LANES_TEXT = 200
+# The weather comes only with every tenth reading, so it is believed for longer than the rest.
+WX_TTL_S = 25.0
+WX_CHANNELS = (("code", "geo.wx.code", 0, 99), ("tempC", "geo.wx.temp", -90, 65), ("windMs", "geo.wx.wind", 0, 150), ("gustMs", "geo.wx.gust", 0, 200),
+               ("rainMmH", "geo.wx.rain", 0, 1000), ("snowCmH", "geo.wx.snow", 0, 200), ("visibilityM", "geo.wx.visibility", 0, 1_000_000))
 MAX_FUEL_PLACES = 30  # the most filling stations and chargers taken from one answer (trips.lua sends 15)
 STEP_TEXT_MAX = 60
 STEP_PASSED_M = 15.0  # a maneuver stays "next" until the car is this far past it, so it does not vanish the moment it is reached
@@ -117,6 +129,8 @@ class Hub:
         self.live_seq = 0
         self._geo_limit = ({}, None)  # (channels, time.monotonic() it arrived): the speed limit here
         self._geo_route = ({}, None)  # the same for the route's progress
+        self._geo_wx = ({}, None)  # and for the weather
+        self._route_elevation = None  # {"version", "dist", "elev"} from the latest `geoelev`: the planned route's height profile
         self._plan_version = None  # (the route version in the latest progress packet and when it came), to notice a new plan of the same route
         self._plan_shown = None  # (replanning: bool, until) while a plan being made, or just made, is still to be shown
         self._route_raw = None  # the latest progress packet's numbers: {"version", "remaining"}, to work out the next maneuver from
@@ -152,6 +166,7 @@ class Hub:
             self._accept_slow(vehicle, packet)
         elif kind in GEO_TYPES:
             if kind == "geoinfo":
+                self._accept_weather(packet)
                 self._accept_limit(packet)
             elif kind == "geoevent" and self.lap_timer is not None and isinstance(packet.get("name"), str):
                 self.lap_timer.event(packet["name"])  # a reset or a teleport spoils the lap in progress
@@ -164,6 +179,8 @@ class Hub:
             self._accept_path(packet)
         elif kind == "georouteack":
             self._accept_ack(packet)
+        elif kind == "geoelev":
+            self._accept_elevation(packet)
         elif kind == "geofuel":
             self._accept_fuel(packet)
         elif kind == "geolive":
@@ -223,6 +240,44 @@ class Hub:
         self._geo_limit = (channels, time.monotonic())
         self._refresh()
 
+    def _accept_weather(self, packet):
+        """The weather, from the `geoinfo` packets that carry it (most do not, and say nothing about it)."""
+        weather = packet.get("wx")
+        if not isinstance(weather, dict):
+            return
+        channels = {}
+        for key, channel, low, high in WX_CHANNELS:
+            value = weather.get(key)
+            if _finite(value) and low <= value <= high:
+                channels[channel] = float(value)
+        self._geo_wx = (channels, time.monotonic())
+
+    def _accept_elevation(self, packet):
+        """The route's height profile: points {metres along, metres up}, going forwards, once per route and now and then again."""
+        version, dist, points = packet.get("version"), packet.get("dist"), packet.get("elev")
+        profile = []
+        if _finite(version) and _finite(dist) and 0 < dist <= ROUTE_MAX_M and isinstance(points, list):
+            for p in points[:MAX_ELEVATION]:
+                if (isinstance(p, list) and len(p) == 2 and _finite(p[0]) and _finite(p[1]) and 0 <= p[0] <= ROUTE_MAX_M
+                        and HEIGHT_RANGE_M[0] <= p[1] <= HEIGHT_RANGE_M[1] and (not profile or p[0] > profile[-1][0])):
+                    profile.append([round(float(p[0]), 1), round(float(p[1]), 1)])
+        if len(profile) < 2:
+            self.stats["rejected_elevation"] += 1
+            return
+        self._route_elevation = {"version": version, "dist": float(dist), "elev": profile}
+
+    def route_elevation(self):
+        """The height profile of the route being driven: {"active": False}, or {"active": True, "version", and when the game has sent it
+        for this plan of the route, "dist" (the route's length, m) and "elev": [[m along, m up]...]}."""
+        state = self.route_state()
+        if not state["active"]:
+            return {"active": False}
+        out = {"active": True, "version": state["version"]}
+        held = self._route_elevation
+        if held is not None and state["version"] is not None and held["version"] == state["version"]:
+            out.update(dist=held["dist"], elev=held["elev"])
+        return out
+
     def _accept_route(self, packet):
         """The route's progress, from each `georoute`. No `gps` means "no route set", said as geo.route.active = false: for a
         dashboard, silence would be ambiguous."""
@@ -238,6 +293,8 @@ class Hub:
                 channels["geo.route.off"] = float(off)
             if isinstance(name, str) and name.strip():
                 channels["geo.route.name"] = name.strip()[:ROUTE_NAME_MAX]
+        if isinstance(gps, dict) and _finite(gps.get("routeVersion")):
+            channels["geo.route.version"] = gps["routeVersion"]
         self._add_planning(channels, gps)
         self._add_stop(channels, gps)
         self._route_raw = None
@@ -332,6 +389,9 @@ class Hub:
                 value = step.get(key)
                 if isinstance(value, str) and value.strip():
                     item[key] = " ".join("".join(c if c.isprintable() else " " for c in value).split())[:STEP_TEXT_MAX]
+            lanes = step.get("lanes")
+            if isinstance(lanes, str) and len(lanes) <= MAX_LANES_TEXT and LANES_RE.fullmatch(lanes):
+                item["lanes"] = lanes
             exit_no = step.get("exit")
             if _finite(exit_no) and 1 <= exit_no <= MAX_EXIT:
                 item["exit"] = int(exit_no)
@@ -410,6 +470,8 @@ class Hub:
         nxt = upcoming[0]
         channels["geo.route.next.distance"] = round(max(0.0, nxt["offset"] - traveled), 1)
         self._put_step(channels, "geo.route.next", nxt)
+        if "lanes" in nxt:
+            channels["geo.route.next.lanes"] = nxt["lanes"]
         if len(upcoming) > 1:
             then = upcoming[1]
             channels["geo.route.then.gap"] = round(max(0.0, then["offset"] - nxt["offset"]), 1)
@@ -434,6 +496,8 @@ class Hub:
         for channels, at in (self._geo_limit, self._geo_route):
             if at is not None and now - at <= GEO_TTL_S:
                 out.update(channels)
+        if self._geo_wx[1] is not None and now - self._geo_wx[1] <= WX_TTL_S:
+            out.update(self._geo_wx[0])
         if self.lap_timer is not None:
             out.update(self.lap_timer.channels(now))  # lap.*: laps.py (it drops them itself when the positions stop)
         return out

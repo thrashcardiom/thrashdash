@@ -1410,6 +1410,41 @@ async def scenarios(b, shots):
     api("DELETE", f"/api/layouts/{world_id}")
     check("no console errors from the road and route widgets", not [m for m in b.console if m[0] == "error"] and not b.errors, str(b.console[-2:]))
 
+    print("\n== weather, heights and lanes")
+    drive_id = api("POST", "/api/layouts", {"format": 1, "name": "Drive", "width": 1100, "height": 420, "widgets": [
+        {"id": "wx", "type": "weather", "x": 10, "y": 10, "w": 260, "h": 280},
+        {"id": "el", "type": "elevation", "x": 290, "y": 10, "w": 460, "h": 260},
+        {"id": "rt2", "type": "route", "x": 770, "y": 10, "w": 320, "h": 400}]})["id"]
+    await b.goto(BASE + f"/?d={drive_id}", wait=2.0)
+    seen = None
+    for _ in range(200):  # (the simulator has a route for the first 30 s of each minute, its weather every ten seconds)
+        seen = await b.eval("""(() => ({
+          temp: document.querySelector('.wx-temp').textContent, words: document.querySelector('.wx-words').textContent,
+          wx: [...document.querySelectorAll('.wx-value')].map(e => e.textContent),
+          line: (document.querySelector('.el-line').getAttribute('d') || '').length, msg: document.querySelector('.el-message').textContent,
+          stats: [...document.querySelectorAll('.el-value')].map(e => e.textContent), car: Number(document.querySelector('.el-car').getAttribute('x1')),
+          lanes: document.querySelector('.rt-lanes').hidden ? null : [...document.querySelectorAll('.rt-lane')].map(e => e.className + ' ' + e.textContent) }))()""")
+        if seen["line"] > 100 and seen["lanes"] and seen["temp"] != "--":
+            break
+        await asyncio.sleep(0.5)
+    check("the weather shows the temperature, what it is doing, the wind, rain and visibility", seen["temp"].endswith("\u00b0C") and seen["words"] in ("Partly cloudy", "Light rain") and seen["wx"][0] == "19 km/h, gusts 35" and seen["wx"][2] == "18 km", str(seen))
+    check("the height profile is drawn, with the height now, the climb and the highest point ahead", seen["line"] > 100 and seen["msg"] == "" and all(x.endswith(" m") for x in seen["stats"]), str(seen))
+    check("near a turn the lanes show, the ones to take lit", seen["lanes"] is not None and len(seen["lanes"]) == 4 and [("use" in x) for x in seen["lanes"]] == [True, True, False, False], str(seen["lanes"]))
+    await p.shot("drive-widgets")
+    first = seen["car"]
+    await asyncio.sleep(2.5)
+    later = await b.eval("Number(document.querySelector('.el-car').getAttribute('x1'))")
+    check("the car moves along the profile", later > first, f"{first} -> {later}")
+    for _ in range(90):
+        gone = await b.eval("({msg: document.querySelector('.el-message').textContent, d: document.querySelector('.el-line').getAttribute('d'), lanes: document.querySelector('.rt-lanes').hidden})")
+        if gone["msg"] == "No route set":
+            break
+        await asyncio.sleep(0.5)
+    check("with no route the profile says so and the lanes go", gone["msg"] == "No route set" and gone["d"] == "" and gone["lanes"] is True, str(gone))
+    check("no console errors from the weather, height and lane widgets", not [m for m in b.console if m[0] == "error"] and not b.errors, str(b.console[-2:]))
+    await b.goto("about:blank", wait=0.3)
+    api("DELETE", f"/api/layouts/{drive_id}")
+
     print("\n== marquee, align and distribute")
     arr_id = api("POST", "/api/layouts", {"format": 1, "name": "Arrange", "width": 1000, "height": 500, "widgets": [
         {"id": "wa", "type": "gear", "x": 60, "y": 60, "w": 120, "h": 80, "channel": "gear"},

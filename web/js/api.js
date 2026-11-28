@@ -53,6 +53,8 @@ export const api = {
   listRoutes: () => call("GET", "/api/triplog/routes"),
   /** The GPS route now: {active, name, remaining, eta, off, version, points, dest, waypoints, game}. */
   getRoute: () => call("GET", "/api/route"),
+  /** The height profile of the route being driven: {active, version, dist, elev: [[m along, m up]...]}. */
+  getElevation: () => call("GET", "/api/route/elevation"),
   /** Ask the game to set the route through these stops ([{lat, lon, name?}], the last the destination). Rejects with the game's reason. */
   setRoute: (stops) => call("POST", "/api/route", { stops }),
   clearRoute: () => call("DELETE", "/api/route"),
