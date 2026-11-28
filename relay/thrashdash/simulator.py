@@ -235,13 +235,21 @@ def limit_at(t):
 ROUTE_LENGTH_M = 4200
 ROUTE_STEPS = [
     {"type": "depart", "name": "Hutt Road", "offset": 0, "distance": 600},
-    {"type": "turn", "modifier": "left", "name": "Oriental Parade", "offset": 600, "distance": 900},
+    {"type": "turn", "modifier": "left", "name": "Oriental Parade", "lanes": "+left|+left;straight|-straight|-right", "offset": 600, "distance": 900},
     {"type": "roundabout", "exit": 2, "offset": 1500, "distance": 30},
     {"type": "exit roundabout", "name": "Evans Bay Parade", "offset": 1530, "distance": 870},
     {"type": "turn", "modifier": "slight right", "name": "Rongotai Road", "offset": 2400, "distance": 1500},
     {"type": "fork", "modifier": "slight left", "name": "Cobham Drive", "offset": 3900, "distance": 300},
     {"type": "arrive", "modifier": "left", "offset": 4200, "distance": 0},
 ]
+
+
+SIM_STOP_M = 1800.0  # how far along the simulated route its stop is
+
+
+def sim_elevation():
+    """A made-up height profile for the simulated route: two hills."""
+    return [[d, round(12 + 38 * math.sin(d / ROUTE_LENGTH_M * math.pi) ** 2 + 14 * math.sin(d / 330) , 1)] for d in range(0, ROUTE_LENGTH_M + 1, 60)]
 
 
 def make_geo(t):
@@ -252,13 +260,18 @@ def make_geo(t):
     if limit is not None:
         info["limit"] = {"ms": limit[0], "mapped": limit[1], "unit": "kmh"}
     route = {"v": PROTOCOL_VERSION, "type": "georoute", "rt": t}
+    if int(t) % 10 == 0:  # the weather comes with every tenth reading, like trips.lua
+        info["wx"] = {"code": 61 if 20 <= t % 60 < 40 else 2, "tempC": 14.5, "windMs": 5.2, "gustMs": 9.8, "rainMmH": 1.4 if 20 <= t % 60 < 40 else 0.0, "snowCmH": 0.0, "visibilityM": 18000.0}
     cycle = t % 60
     packets = [info, route]
     if cycle < 30:
         left = ROUTE_LENGTH_M - cycle * 120
         route["gps"] = {"remaining": left, "eta": left / 14.0, "off": 35.0 if 12 < cycle < 16 else 0.0, "name": "Oriental Bay", "planning": False,
                         "routeVersion": 1 + int(t // 60)}
+        if ROUTE_LENGTH_M - left < SIM_STOP_M:  # a stop on the way, until the simulated car has passed it
+            route["gps"]["stops"] = {"ahead": 1, "name": "Evans Bay Fuel", "legs": [[SIM_STOP_M, SIM_STOP_M / 14.0], [ROUTE_LENGTH_M - SIM_STOP_M, (ROUTE_LENGTH_M - SIM_STOP_M) / 14.0]]}
         if int(cycle) % 20 == 0:  # the steps come when the route appears and now and then after, like trips.lua
+            packets.append({"v": PROTOCOL_VERSION, "type": "geoelev", "rt": t, "version": 1 + int(t // 60), "dist": ROUTE_LENGTH_M, "elev": sim_elevation()})
             packets.append({"v": PROTOCOL_VERSION, "type": "geosteps", "rt": t, "version": 1 + int(t // 60), "dist": ROUTE_LENGTH_M, "steps": ROUTE_STEPS})
     return tuple(packets)
 

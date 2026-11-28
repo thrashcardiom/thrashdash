@@ -75,11 +75,14 @@ These are ordinary dashboards that ship with ThrashDash. They are read-only: use
 | **Vehicle health** | Tyres, body damage, brake temperatures and engine warning lamps. |
 | **Driver inputs and G-force** | Steering wheel, pedals, a G-force meter, speed, gear and rpm. |
 | **Trip computer** | Trips A and B with speed, gear, fuel and temperature. |
+| **Navigation** | The live map, the route panel with the next turn, the speed limit sign, speed, gear, fuel and lamps. The map, route and limit need [BeamNG.Earth](../README.md#planning-a-gps-route). |
+| **Track day (lap timing)** | The lap timer, tachometer with shift light, gear, G-force, speed and pedal bars. Laps need BeamNG.Earth and a [circuit](../README.md#lap-and-sector-timing). |
 
 | | |
 |:---|:---|
 | ![Vehicle health](screenshots/health.png) | ![Driver inputs and G-force](screenshots/driver.png) |
 | ![Trip computer](screenshots/trip.png) | ![Drift / track in the Backlit look](templates/drift-backlit.png) |
+| ![Navigation](screenshots/navigation.png) | ![Track day](screenshots/trackday.png) |
 
 
 ## The editor
@@ -327,16 +330,46 @@ The speed limit of the road the car is on, drawn as a road sign: **round** with 
 
 ### Route and ETA (BeamNG.Earth)
 
-Progress along the GPS route set in BeamNG.Earth: the destination, the **arrival time** (your computer's clock), the **time left** and the **distance left** (in your distance unit), and an "Off the route" warning when the car is more than 50 m from it. While BeamNG.Earth is planning it says **"Re-routing…"** (a new route for one you already had, as after a wrong turn) or "Planning route…" (the first one), for at least 3 seconds, in place of the warning. Earth plans again by itself once you are more than about 120 m off the route or driving back along it, and no more than once every 20 seconds. There is also an optional [alert](#alerts) for leaving the route. With no route set it says "No route set" and dims, so a dashboard that has this widget still looks right on a drive without one.
+Progress along the GPS route set in BeamNG.Earth: the destination, the **arrival time** (your computer's clock), the **time left** and the **distance left** (in your distance unit), and an "Off the route" warning when the car is more than 50 m from it. While BeamNG.Earth is planning it says **"Re-routing…"** (a new route for one you already had, as after a wrong turn) or "Planning route…" (the first one), for at least 3 seconds, in place of the warning. Earth plans again by itself once you are more than about 120 m off the route or driving back along it, and no more than once every 20 seconds. There is also an optional [alert](#alerts) for leaving the route. When the panel is full (lanes, a next stop and a warning at once) its text shrinks so that everything still fits; make the widget taller for larger text. With no route set it says "No route set" and dims, so a dashboard that has this widget still looks right on a drive without one.
 
 At the top it shows the **next turn**: an arrow, how far away it is (in your distance unit: `300 m`, `1.2 km`, or `250 ft`, `0.4 mi`, and "Now" when it is here), and in words: "Turn left onto Oriental Parade", "Keep left at the fork onto Aotea Quay", "At the roundabout take the 2nd exit onto Evans Bay Parade", "Arrive: your destination is on the left". A second maneuver that comes within 300 m after it is added as a quieter "then ..." line. A maneuver stays shown until the car is about 15 m past it. It needs a BeamNG.Earth app new enough to send a route's steps (the API's `routeSteps`); with an older one the rest of the panel works and the next turn is simply not shown. After a wrong turn the steps of the old route are never used: the next turn comes back when the new route's steps arrive. Layout type: `route`. Default size 300 × 340.
+
+Within 800 m of the turn, where the map has the junction's lanes and some are better than others, a row of **lanes** shows under it, left to right, with the ones to be in lit. Many roads have no lane data, and then nothing shows.
+
+While there is a stop on the way before the destination, a **Next stop** block shows its name (or its number on the route), how far it is along the route and when you reach it.
 
 | Property | Type | What it does | Values |
 |:---|:---|:---|:---|
 | `label` | text | Title | up to 20 characters |
 | `showNext` | on/off | The next turn | default on |
+| `showStop` | on/off | The next stop on the way | default on |
+| `showLanes` | on/off | Which lanes to take (needs the next turn shown) | default on |
 | `showName` | on/off | The destination | default on |
 | `showOff` | on/off | The off-route warning | default on |
+
+The same directions can be shown on the **game's own screen**, with an optional voice, by the [ThrashDash: Directions game app](../README.md#directions-on-the-game-screen); it needs no dashboard.
+
+![The Weather, Route height profile and Route and ETA widgets](screenshots/drive-widgets.png)
+
+### Weather (BeamNG.Earth)
+
+The weather where the car is, as BeamNG.Earth has it: what it is doing (in words and a symbol), the temperature, the **wind** (and gusts when they are stronger), **rain** (snow instead when it is snowing) and **visibility**, in your temperature, speed and distance units; rain is in mm an hour, or inches with miles. It is read every ten seconds, so allow a moment after the level loads; until there is a report it says "No weather yet" and dims. Layout type: `weather`. Default size 260 × 260.
+
+| Property | Type | What it does | Values |
+|:---|:---|:---|:---|
+| `label` | text | Title | up to 20 characters |
+| `showWind` | on/off | The wind | default on |
+| `showRain` | on/off | Rain or snow | default on |
+| `showVisibility` | on/off | How far you can see | default on |
+
+### Route height profile (BeamNG.Earth)
+
+The heights along the GPS route as a hill graph: the part driven greyed, a dot where the car is, the lowest and highest heights of the route at the side, and under it the **height now**, the **climb ahead** (all the uphill still to come, added up) and the **highest point ahead**, in metres (feet with miles). The heights are of the **ground** along the route, so a bridge or a tunnel shows the land under or over it, and BeamNG.Earth gives about 120 of them, so a long route is drawn smoother than it drives. A route with little height difference is drawn flat. With no route it says "No route set". Layout type: `elevation`. Default size 420 × 220.
+
+| Property | Type | What it does | Values |
+|:---|:---|:---|:---|
+| `label` | text | Title | up to 20 characters |
+| `showStats` | on/off | The three figures under the graph | default on |
 
 ### Lap timer
 
@@ -347,6 +380,8 @@ This lap's clock, the gap to your best lap, the last and best laps, and each sec
 | `label` | text | Title (the circuit's name is shown while timing) | up to 20 characters |
 | `showDelta` | on/off | The gap to your best lap | default on |
 | `showSectors` | on/off | The sector times | default on |
+
+With many sectors they wrap onto more rows, and the text shrinks if need be so that everything fits.
 
 ### Trip computer
 
@@ -402,7 +437,7 @@ A **channel** is one named value from the game: `rpm`, `wheelspeed`, `tire.FL.te
 | **Component states** | 4 per second | `state.<group>.<name>`, what the game's damage tracker reports (only those the current car has) | `state.engine.oilOverheating`, `state.engine.coolantOverheating` |
 | **Energy kind** | 4 per second | `energy.electric`, `energy.liquid` | whether the car has a battery, a fuel tank, or both |
 | **Trip computer** | every frame | `trip.A.*`, `trip.B.*` and `trip.energyKind`, kept by the relay | `trip.A.distance`, `trip.B.consumption`, `trip.A.range` |
-| **Road and route** | every second | `geo.limit` (m/s) and `geo.limitPosted`, only while a limit is known; `geo.route.active`, and while a route is set `geo.route.remaining` (m), `.eta` (s), `.off` (m), `.name`, `.planning` (a route is being planned, or just was) and `.replanning` (it replaces one you already had); and, when the route's steps are known, the next maneuver: `geo.route.next.distance` (m), `.type`, `.modifier`, `.street`, `.exit` (a roundabout's exit number) and the one after it: `geo.route.then.gap` (m after the next one), `.type`, `.modifier`, `.street`, `.exit`. From BeamNG.Earth; each is dropped if the game goes quiet for 4 seconds, so a stale limit can never show or alert. | `geo.limit`, `geo.route.remaining` |
+| **Road and route** | every second | `geo.limit` (m/s) and `geo.limitPosted`, only while a limit is known; `geo.route.active`, and while a route is set `geo.route.remaining` (m), `.eta` (s), `.off` (m), `.name`, `.planning` (a route is being planned, or just was) and `.replanning` (it replaces one you already had); `geo.route.version` and, where the map has them, `geo.route.next.lanes` (such as `+left;straight|-right`: lanes left to right, `+` to be in); the weather as `geo.wx.code`, `.temp`, `.wind`, `.gust`, `.rain`, `.snow` and `.visibility` (kept 25 seconds); while there is a stop before the destination, `geo.route.stop.distance` (m), `.eta` (s), `.name`, `.number` (which stop of the route) and `.ahead` (how many are still to come); and, when the route's steps are known, the next maneuver: `geo.route.next.distance` (m), `.type`, `.modifier`, `.street`, `.exit` (a roundabout's exit number) and the one after it: `geo.route.then.gap` (m after the next one), `.type`, `.modifier`, `.street`, `.exit`. From BeamNG.Earth; each is dropped if the game goes quiet for 4 seconds, so a stale limit can never show or alert. | `geo.limit`, `geo.route.remaining` |
 | **Lap timing** | with every live position (ten a second) | `lap.active`, `lap.circuit`, `lap.number`, `lap.time`, `lap.delta` (s, + is behind your best), `lap.sector`, `lap.sectors`, `lap.best`, `lap.last`, `lap.lastValid`, `lap.lastDelta`, `lap.lastIsBest`, and per sector `lap.s1.last`, `.best`, `.isBest` (up to nine sectors). Worked out by the relay (`laps.py`); each is dropped if no position has arrived for two seconds. | `lap.time`, `lap.delta`, `lap.s2.last` |
 
 Channels carry numbers, booleans or short text. Lists and other structures are skipped, and `NaN` or infinity are dropped.
@@ -434,7 +469,7 @@ Facts about the game's data that ThrashDash handles for you, found by measuring 
 
 ### Alerts
 
-A banner across every dashboard (also on phones) when the game reports a problem. Alerts show at once and linger for a couple of seconds after the condition clears, so a flickering flag does not make the banner blink. Switching an alert off clears it immediately. Most follow the game's own flags rather than a threshold of ours. It is banner only: no sound.
+A banner across every dashboard (also on phones) when the game reports a problem. Alerts show at once and linger for a couple of seconds after the condition clears, so a flickering flag does not make the banner blink. Switching an alert off clears it immediately. Most follow the game's own flags rather than a threshold of ours. An [alert sound](#alert-sound) can be switched on as well.
 
 | Alert | Level | When |
 |:---|:---|:---|

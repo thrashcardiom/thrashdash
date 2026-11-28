@@ -1,15 +1,18 @@
 import { h } from "../dom.js";
 import { resolveUnit } from "../units.js";
+import { keepFitting } from "./fit.js";
 
 // Progress along the GPS route set in BeamNG.Earth: where it goes, when you arrive, how long and how far is left. Without a route
 // it says so and dims, so a dashboard that has one still looks right on a drive with none.
 export const spec = {
   label: "Route and ETA",
   size: { w: 300, h: 340 },
-  defaults: { showName: true, showOff: true, showNext: true },
+  defaults: { showName: true, showOff: true, showNext: true, showStop: true, showLanes: true },
   props: {
     label: { type: "text", label: "Title", max: 20 },
     showNext: { type: "bool", label: "Show the next turn" },
+    showStop: { type: "bool", label: "Show the next stop on the way" },
+    showLanes: { type: "bool", label: "Show which lanes to take (with the next turn)" },
     showName: { type: "bool", label: "Show the destination" },
     showOff: { type: "bool", label: "Show a warning when off the route" },
   },
@@ -110,6 +113,29 @@ export function maneuverText(step, after = null) {
 /** A step after the next one is worth a mention ("then turn right") only if it comes soon after it, in metres. */
 export const THEN_WITHIN_M = 300;
 
+// ---- which lane to be in ------------------------------------------------------------------------------------------------------------
+// geo.route.next.lanes is the next maneuver's lanes left to right, where the map has them: "+left;straight|-right" is two lanes, the
+// first one to be in ("+") with its arrows.
+
+/** Lanes are shown this close to their maneuver (m): far enough to change lane on a fast road, not so far it is about another junction. */
+export const LANES_WITHIN_M = 800;
+const LANE_ARROWS = { "merge to left": "\u2196", "merge to right": "\u2197", none: "\u2191" };
+
+/**
+ * The lanes to show, [{use, arrows}] left to right, or null when there is nothing to say: no lane data, one lane only, every lane as
+ * good as another, or the turn still far off.
+ */
+export function laneView(text, metres) {
+  const away = num(metres);
+  if (typeof text !== "string" || away === null || away > LANES_WITHIN_M) return null;
+  const lanes = text.split("|").map((lane) => {
+    const words = lane.slice(1).split(";").filter(Boolean);
+    return { use: lane.startsWith("+"), arrows: (words.length ? words : ["none"]).map((w) => ARROWS[w] ?? LANE_ARROWS[w] ?? "\u2191").join("") };
+  });
+  const usable = lanes.filter((l) => l.use).length;
+  return lanes.length < 2 || usable === 0 || usable === lanes.length ? null : lanes;
+}
+
 /**
  * The next-turn block, as plain data: {arrow, distance, text, then}, or null when no maneuver is known (no route, or no steps for it).
  * `then` is "" unless the one after is close behind (and is not the exit of the roundabout the text already names).
@@ -127,7 +153,8 @@ export function nextTurn(values, prefs) {
     const words = maneuverText(then);
     after = `then ${words[0].toLowerCase()}${words.slice(1)}`;
   }
-  return { arrow: maneuverArrow(next.type, next.modifier), distance: formatManeuverDistance(values["geo.route.next.distance"], prefs), text: maneuverText(next, then), then: after };
+  const lanes = laneView(values["geo.route.next.lanes"], values["geo.route.next.distance"]);
+  return { arrow: maneuverArrow(next.type, next.modifier), distance: formatManeuverDistance(values["geo.route.next.distance"], prefs), text: maneuverText(next, then), then: after, lanes };
 }
 
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -149,6 +176,22 @@ export function formatArrival(eta, nowMs) {
   return new Date(nowMs + s * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
+/**
+ * The next stop before the destination, as plain data: {name, text} ("3.2 km \u00b7 14:05", how far and when), or null with no stop on the way.
+ * An unnamed stop is called by its number on the route.
+ */
+export function nextStop(values, prefs, nowMs) {
+  const metres = num(values["geo.route.stop.distance"]);
+  if (metres === null) return null;
+  const name = values["geo.route.stop.name"];
+  const number = num(values["geo.route.stop.number"]);
+  const unit = resolveUnit("distance", prefs ?? {});
+  const far = unit.convert(metres);
+  const arrival = formatArrival(values["geo.route.stop.eta"], nowMs);
+  const text = [`${far < 10 ? far.toFixed(1) : Math.round(far)} ${unit.label}`, arrival === MISSING ? "" : arrival].filter(Boolean).join(" \u00b7 ");
+  return { name: typeof name === "string" && name ? name : number === null ? "Stop" : `Stop ${number}`, text };
+}
+
 /** What the widget shows, as plain data (so it can be tested without a browser). */
 export function routeView(values, prefs, nowMs) {
   const distance = resolveUnit("distance", prefs ?? {});
@@ -165,6 +208,7 @@ export function routeView(values, prefs, nowMs) {
     offRoute: active && off !== null && off > OFF_ROUTE_M,
     planning: !active || values["geo.route.planning"] !== true ? "" : values["geo.route.replanning"] === true ? "Re-routing\u2026" : "Planning route\u2026",
     next: active ? nextTurn(values, prefs) : null,
+    stop: active ? nextStop(values, prefs, nowMs) : null,
   };
 }
 
@@ -174,7 +218,7 @@ export function create(def, ctx) {
   h("div", "rt-title", root, def.label || "Route");
   const dest = def.showName === false ? null : h("div", "rt-dest", root, "");
   let nextBox = null;
-  let arrowEl, distEl, textEl, thenEl;
+  let arrowEl, distEl, textEl, thenEl, laneRow;
   if (def.showNext !== false) {
     nextBox = h("div", "rt-next", root);
     nextBox.hidden = true;
@@ -183,6 +227,22 @@ export function create(def, ctx) {
     distEl = h("div", "rt-ndist", words, "");
     textEl = h("div", "rt-ntext", words, "");
     thenEl = h("div", "rt-then", words, "");
+    if (def.showLanes !== false) {
+      laneRow = h("div", "rt-lanes", root);
+      laneRow.hidden = true;
+      laneRow.setAttribute("role", "group");
+      laneRow.setAttribute("aria-label", "Lanes to take");
+    }
+  }
+  let stopBox = null;
+  let stopName, stopText;
+  if (def.showStop !== false) {
+    stopBox = h("div", "rt-stop", root);
+    stopBox.hidden = true;
+    const head = h("div", "rt-stop-head", stopBox);
+    h("span", "rt-label", head, "Next stop");
+    stopText = h("span", "rt-stop-text", head, "");
+    stopName = h("div", "rt-stop-name", stopBox, "");
   }
   const rows = {};
   for (const [key, label] of [["arrival", "Arrive"], ["timeLeft", "Time left"], ["distanceLeft", "Distance left"]]) {
@@ -198,6 +258,7 @@ export function create(def, ctx) {
     if (last[key] !== text) el.textContent = last[key] = text;
   };
 
+  const refit = keepFitting(root);
   return {
     el: root,
     update(values) {
@@ -215,9 +276,27 @@ export function create(def, ctx) {
           thenEl.hidden = !v.next.then;
         }
       }
+      if (stopBox) {
+        stopBox.hidden = !v.stop;
+        if (v.stop) {
+          set("stopname", stopName, v.stop.name);
+          set("stoptext", stopText, v.stop.text);
+        }
+      }
+      if (laneRow) {
+        const lanes = v.planning ? null : v.next?.lanes;
+        const key = lanes ? lanes.map((l) => `${l.use}${l.arrows}`).join("|") : "";
+        laneRow.hidden = !lanes;
+        if (last.lanes !== key) {
+          last.lanes = key;
+          laneRow.replaceChildren();
+          for (const lane of lanes ?? []) h("span", `rt-lane${lane.use ? " use" : ""}`, laneRow, lane.arrows);
+        }
+      }
       set("plan", planEl, v.planning);
       planEl.hidden = !v.planning;
       if (warn) warn.hidden = !v.offRoute || Boolean(v.planning); // (one or the other: a new route being made says it all)
+      refit();
     },
   };
 }

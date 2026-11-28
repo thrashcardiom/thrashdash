@@ -86,8 +86,22 @@ const GEO = {
   "geo.route.eta": ["Route: time left (seconds)", null],
   "geo.route.off": ["Route: distance off the route", "distance"],
   "geo.route.name": ["Route: destination", null],
+  "geo.route.version": ["Route: which plan of it this is", null],
+  "geo.route.next.lanes": ["Next turn: its lanes (+ to take, - not)", null],
+  "geo.wx.code": ["Weather: code", null],
+  "geo.wx.temp": ["Weather: temperature", "temp"],
+  "geo.wx.wind": ["Weather: wind", "speed"],
+  "geo.wx.gust": ["Weather: wind gusts", "speed"],
+  "geo.wx.rain": ["Weather: rain (mm an hour)", null],
+  "geo.wx.snow": ["Weather: snow (cm an hour)", null],
+  "geo.wx.visibility": ["Weather: visibility", "distance"],
   "geo.route.planning": ["Route: being planned", null],
   "geo.route.replanning": ["Route: re-routing", null],
+  "geo.route.stop.distance": ["Next stop: distance", "distance"],
+  "geo.route.stop.eta": ["Next stop: time to it (seconds)", null],
+  "geo.route.stop.name": ["Next stop: name", null],
+  "geo.route.stop.number": ["Next stop: which on the route", null],
+  "geo.route.stop.ahead": ["Stops still ahead before the destination", null],
 };
 
 // ---- lap timing (kept by the relay, from the car's position and the circuits drawn on the Trips page) --------------------------

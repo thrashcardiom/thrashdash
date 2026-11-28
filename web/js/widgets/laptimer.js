@@ -1,4 +1,5 @@
 import { h } from "../dom.js";
+import { keepFitting } from "./fit.js";
 
 // Lap and sector timing: this lap's clock, the gap to your best lap, the last and best laps, and each sector. The laps are timed by the
 // relay from the car's position across lines drawn on the Trips page (Circuits), so this only shows them. Times are shown to a tenth of a
@@ -92,6 +93,7 @@ export function create(def, ctx) {
   };
   let sectorKey = "";
 
+  const refit = keepFitting(root);
   return {
     el: root,
     update(values) {
@@ -123,6 +125,7 @@ export function create(def, ctx) {
           }
         }
       }
+      refit();
     },
   };
 }

@@ -1,0 +1,25 @@
+ThrashDash spoken directions: where the voices come from
+
+The recordings in this folder are synthetic speech, made for ThrashDash with Piper (https://github.com/OHF-Voice/piper1-gpl) and
+the voice models published at https://huggingface.co/rhasspy/piper-voices. Piper itself is not included. The recordings were
+trimmed of silence and compressed.
+
+cori-medium
+  A synthetic voice based on the readings of Cori Samuel, a volunteer reader for LibriVox (https://librivox.org), from the
+  Hi-Fi Multi-Speaker English TTS Dataset (Bakhturina, Lavrukhin, Ginsburg and Zhang, 2021; NVIDIA Corporation),
+  https://www.openslr.org/109/, licensed CC BY 4.0.
+
+aus-male-2
+  A synthetic voice based on speaker p326 of the CSTR VCTK Corpus (Centre for Speech Technology Research, University of
+  Edinburgh), https://datashare.ed.ac.uk/handle/10283/3443, licensed CC BY 4.0.
+
+kathleen
+  A synthetic voice from the OHF-Voice voice datasets (https://github.com/OHF-Voice/voice-datasets), CC0.
+
+mike
+  A synthetic voice from the OHF-Voice voice datasets (https://github.com/OHF-Voice/voice-datasets), CC0.
+
+The voice models for aus-male-2 and kathleen were fine-tuned from a base model of the Hi-Fi TTS voice of Cori Samuel (CC BY 4.0,
+as above); the model for mike from a base model with a CC0 dataset (rdh).
+
+CC BY 4.0: https://creativecommons.org/licenses/by/4.0/

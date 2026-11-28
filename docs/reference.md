@@ -39,7 +39,7 @@ Inside the data folder:
 | `earth.log` | BeamNG.Earth's own messages, when ThrashDash started it (the latest run) |
 | `window-profiles/main/` | The dashboard windows' browser profile (so ThrashDash never touches your everyday browser) |
 
-The built-in dashboards live in [`web/layouts/`](../web/layouts/) and are never modified.
+The built-in dashboards live in [`web/layouts/`](../web/layouts/) and are never modified. The game mod keeps one file of its own, in **BeamNG's** user folder: `settings/thrashdashVoice.json` (the spoken directions' voice and volume).
 
 If a data folder from an earlier name of this program exists and this one does not, your saved dashboards, settings, trips and windows are **copied** across the first time it runs (the old folder is left as it was, as a backup).
 
@@ -74,7 +74,7 @@ If a data folder from an earlier name of this program exists and this one does n
 The AppImage and the source take the same options:
 
 ```sh
-./ThrashDash-0.1.3-x86_64.AppImage [options]                  # the AppImage
+./ThrashDash-0.1.4-x86_64.AppImage [options]                  # the AppImage
 .venv/bin/python relay/run.py [options]                       # from the source (Windows: .venv\Scripts\python relay\run.py)
 ```
 
@@ -144,6 +144,8 @@ The relay serves the dashboard and a small JSON API on `http://127.0.0.1:8765`. 
 | `GET /api/route` | The GPS route now: `{active, game, ...}`; when active also `name`, `remaining` (m), `eta` (s), `off` (m from the route), `version`, and, once the game has sent the line for this version, `points` (the planned route as `[lat, lon]` pairs: BeamNG.Earth's own line, simplified by shape only if it has more than 1,500), `dest` and `waypoints` (the stops still ahead, `{lat, lon, name?}`). `game` says whether the game's extension has sent a position lately. Anyone may look. |
 | `POST /api/route` | Set the route: `{"stops": [{lat, lon, name?}, ...]}`, 1 to 11 places, the last the destination. The relay sends them to the game and answers `{ok: true}` when the game says it took them (up to 3 s), not when the route is planned (that comes through `GET /api/route`); 409 with the game's reason when it refuses, did not answer or is not connected; 400 for bad stops. This computer only. |
 | `DELETE /api/route` | Clear the GPS route in the game (the same answers). This computer only. |
+| `GET /api/route/elevation` | The height profile of the route being driven: `{active}`, and while active `version`, and once the game has sent them `dist` (m) and `elev` (`[[m along, m up]...]`, at most 200). Anyone may look. |
+| `POST /api/route/fuel` | Search round the car for filling stations and chargers: `{places: [{name, kind, lat, lon, metres}], done}`, nearest first, `metres` in a straight line. Waits up to 8 s for the game; `done` is false when it was still fetching map data. 409 with why when the game is not connected, did not answer or could not search. This computer only. |
 | `GET /api/destinations` | `{enabled, destinations: [{id, name, lat, lon}]}`: the saved destinations. |
 | `POST /api/destinations` | Save one: `{name, lat, lon}` (a name already used gets "(2)"; at most 100): `{ok, destination}`. This computer only. |
 | `DELETE /api/destinations/{id}` | Delete one. This computer only. |
@@ -211,11 +213,14 @@ The trip log's own extension (BeamNG.Earth only; it runs in the game, not in a c
 | `geo` | every second | `lat`, `lon`, `alt`, `spd` (m/s), `hdg`, `ready` (false while the world loads: the game's speed is nonsense then, so the relay ignores the sample), `veh`, `model`, `rt` (real seconds since the extension loaded), `ts` (unix time) |
 | `geolive` | 10 per second | `lat`, `lon`, `hdg`, `spd`, `rt` (real seconds since the extension loaded), `st` (**game** seconds since it loaded: stands still while the game is paused, runs slow in slow motion; the lap timer uses it, so a pause mid-lap is not part of the lap): just where the car is, for the live map and the lap timer. Handed straight to the Trips page over `/ws?feed=geo`; never recorded (the trip is made from `geo`). |
 | `geoinfo` | every 1 s | `limit` (`ms`, `mapped`, `unit`); with every 2nd one `place` (street, place, region, country); with every 10th `wx` (weather) and `gps` (route progress). A packet that leaves a part out means "not read this time" for `place`, `wx` and `gps`, and "no limit known" for `limit`. |
-| `georoute` | every 1 s | `gps`: `remaining` (m), `eta` (s), `off` (m from the route), `name`, `planning`. **No `gps` means no route is set.** For the dashboard only: it is not given to the trip log, which keeps the slower `gps` reading inside `geoinfo`, so trips are not written to more often. |
-| `georoutepath` | when a route is set or re-planned, and every 20 s | The planned route's line for the maps: `version` (the route's `routeVersion`), `points` (the route thinned to about 500 `[lat, lon]` pairs, first and last kept), `dest` (`{lat, lon, name}`) and `waypoints` (the stops still ahead). The relay shows a line only with the progress packets of the same version. |
+| `georoute` | every 1 s | `gps`: `remaining` (m), `eta` (s), `off` (m from the route), `name`, `planning`, `routeVersion` and, while there is a stop before the destination, `stops`: `{ahead, name?, legs: [[m, s]...]}` (how many stops are still to come, the first one's name, and the planned route's legs from its start through each stop to the end). **No `gps` means no route is set.** For the dashboard only: it is not given to the trip log, which keeps the slower `gps` reading inside `geoinfo`, so trips are not written to more often. |
+| `georoutepath` | when a route is set or re-planned, and every 20 s | The planned route's line for the maps: `version` (the route's `routeVersion`), `points` (the route as `[lat, lon]` pairs, at most 1,500: BeamNG.Earth's own, simplified further by shape when there are more), `dest` (`{lat, lon, name}`) and `waypoints` (the stops still ahead). The relay shows a line only with the progress packets of the same version. |
 | `route` (relay to game) | when a route is set or cleared on the Trips page | `{type: "route", action: "set", stops: [{lat, lon, name?}...]}` (1 to 11, the last the destination) or `{type: "route", action: "clear"}`, sent to wherever the last position came from; the extension checks every stop and gives them to BeamNG.Earth's `gpsSet` (one stop) or `gpsSetRoute` (several). Only the relay's own address is believed. |
 | `georouteack` | the game's answer to `route` | `{ok, why?}`: whether BeamNG.Earth took the route, and why not. |
-| `geosteps` | when a route is set or re-planned, and every 20 s | `version` (the route's `routeVersion`, which the `georoute` packets carry too), `dist` (the route's length in metres) and `steps`: up to 120 of `{offset (metres along the route where it begins), distance, type, modifier, name, exit}`. The names are a routing service's: `type` is `depart`, `turn`, `fork`, `roundabout`, `exit roundabout`, `end of road`, `merge`, `on ramp`, `off ramp`, `new name`, `continue` or `arrive`; `modifier` is `left`, `slight left`, `sharp left`, `right`, `slight right`, `sharp right`, `straight` or `uturn`. The car's progress along the route is `dist` minus the `remaining` of the progress packet (checked against a real drive: it matched the steps' positions to within 3 to 30 m). A real route is in [`docs/route-steps-sample.json`](route-steps-sample.json). The relay believes steps only for the route version of the progress packet. |
+| `geosteps` | when a route is set or re-planned, and every 20 s | `version` (the route's `routeVersion`, which the `georoute` packets carry too), `dist` (the route's length in metres) and `steps`: up to 120 of `{offset (metres along the route where it begins), distance, type, modifier, name, exit}`. A step may also have `lanes`, the lanes of its junction left to right as short text (`+left;straight|-right`, `+` for a lane to be in), at most 8. The names are a routing service's: `type` is `depart`, `turn`, `fork`, `roundabout`, `exit roundabout`, `end of road`, `merge`, `on ramp`, `off ramp`, `new name`, `continue` or `arrive`; `modifier` is `left`, `slight left`, `sharp left`, `right`, `slight right`, `sharp right`, `straight` or `uturn`. The car's progress along the route is `dist` minus the `remaining` of the progress packet (checked against a real drive: it matched the steps' positions to within 3 to 30 m). A real route is in [`docs/route-steps-sample.json`](route-steps-sample.json). The relay believes steps only for the route version of the progress packet. |
+| `places` (relay to game) | when **Fuel nearby** is pressed | `{type: "places", action: "fuel", id}`: search round the car for filling stations and chargers. Only the relay's own address is believed. |
+| `geoelev` | with `geosteps`, when BeamNG.Earth has the heights | `version`, `dist` (the route's length, m) and `elev`: up to 150 `[metres along, metres up]` of the terrain along the route. |
+| `geofuel` | the game's answer to `places` | `id` (the search's), `lat`, `lon` (where it searched from), `places`: up to 15 `{n, kind: "fuel"\|"charger", lat, lon}`, nearest first; `done` (false while BeamNG.Earth is still fetching map data, and a second answer follows) and `why` when the search failed. It asks BeamNG.Earth's `places` for the `group:fuel` kinds within 3 km, and, with fewer than three found, within 25 km of the map data already held. |
 | `toast` (relay to game) | when a trip ends or starts | the reverse direction: `{type: "toast", title, msg}`, sent to wherever the last `geo` packet came from; the game shows it on screen |
 | `geoevent` | when it happens | `name`: `teleported`, `worldReady`, `routeArrived`, `reset`, `vehicleSwitched`, `levelStart`, `levelEnd`, `waypoint` (the driver's key); with `lat`, `lon` |
 | `geopoi` | once per stop (the car still for 20 s) | `poi`: up to 3 `{n: name, c: category}` for the places BeamNG.Earth finds within 100 m, nearest first; with `lat`, `lon`. Sent when the answer arrives; only the first answer with names. |
@@ -224,6 +229,17 @@ These go to the trip log and the live map, not to the dashboard's channels. The 
 
 The relay flattens nested tables into dotted channel names (`wheelThermals.FL.brakeSurfaceTemperature`, `tire.FL.temp`, `damage.zone.FL`). An empty Lua table is encoded as `[]`, which the relay treats as "empty". The mod reads game state defensively: a missing game API loses one section, never the whole stream, and it disables itself after repeated errors rather than flooding the game log.
 
+
+### Messages to the directions app
+
+These stay inside the game: they pass between the game's Lua (`directions.lua`, `voice.lua`) and the **ThrashDash: Directions** app, and never reach the relay.
+
+| Message | Direction | Contents |
+|:---|:---|:---|
+| `hello`, `bye` | app to game | The app is on screen (said every 3 s) or has gone. The game side does its work only while it is there. |
+| `setVoice(id)`, `setVolume(v)` | app to game | `"off"` or a voice's id; a volume from 0.1 to 1. |
+| `ThrashDashDirections` | game to app | `show`; then `arrow`, `distance`, `text`, `then`, `lanes` (`[{use, arrows}]`), `stop`, or `far` (no turn known), or `planning`; and always `sound`: `{voice, volume, voices: [{id, label}]}`. Sent when it changes, and every 2 s. |
+| `ThrashDashVoice` | game to app | `{src, volume}`: a recording for the app to play now. |
 
 ## The trip file format
 
@@ -283,6 +299,10 @@ A trip that was open when ThrashDash stopped has no `end` line; the next start e
 |:---|:---|
 | [`mod/lua/vehicle/extensions/auto/thrashdash_telemetry.lua`](../mod/lua/vehicle/extensions/auto/thrashdash_telemetry.lua) | The mod: collects electrics, tyres, damage, states and energy kind, and sends the packets. |
 | [`mod/lua/ge/extensions/thrashdash/trips.lua`](../mod/lua/ge/extensions/thrashdash/trips.lua), [`mod/scripts/thrashdash/modScript.lua`](../mod/scripts/thrashdash/modScript.lua) | The trip log's game side (BeamNG.Earth): positions, place names, speed limit, weather and events, sent to the relay. The game maps an extension name's `_` to a folder separator, so `thrashdash_trips` must be the file `thrashdash/trips.lua`. |
+| [`mod/lua/ge/extensions/thrashdash/directions.lua`](../mod/lua/ge/extensions/thrashdash/directions.lua) | The directions app's game side: reads the route from BeamNG.Earth and makes the words, only while the app is on screen (it says `hello` every few seconds). Its wording matches the dashboards' route panel, and a test holds the two together. |
+| [`mod/lua/ge/extensions/thrashdash/voice.lua`](../mod/lua/ge/extensions/thrashdash/voice.lua), `voicedata.lua` | Spoken directions: when to speak and which recordings. Each is named to the app in a `ThrashDashVoice` hook (`{src, volume}`, the volume being the game's `AudioMasterVol` times the app's, squared), and the app plays it: game audio (`Engine.Audio.playOnce`, any channel) is muffled in the in-car view. The choice is kept in the game's `settings/thrashdashVoice.json`. `voicedata.lua` (generated) lists the voices and each recording's length. |
+| [`mod/art/sound/thrashdash/`](../mod/art/sound/thrashdash/), [`tools/make_voices.py`](../tools/make_voices.py) | The recordings (54 phrases in each of four voices, with their credits) and the script that makes them with Piper. |
+| [`mod/ui/modules/apps/ThrashDashDirections/`](../mod/ui/modules/apps/ThrashDashDirections/) | The **ThrashDash: Directions** game app: draws the `ThrashDashDirections` message as one scalable drawing. |
 | [`mod/lua/ge/extensions/core/input/actions/thrashdash.json`](../mod/lua/ge/extensions/core/input/actions/thrashdash.json) | The game's control for dropping a waypoint (unbound until the player binds a key; it calls `thrashdash_trips.dropWaypoint()`). |
 | [`relay/thrashdash/triplog.py`](../relay/thrashdash/triplog.py) | The trip log: turns the stream of positions into trips on disk (the rules for where one ends are at its top). |
 | [`web/trips.html`](../web/trips.html), [`web/js/trips/`](../web/js/trips/) | The Trips page: `trips.js` draws it, `model.js` holds the logic Node tests (colours, graph, figures), and `compare.js` the comparison of two trips (including `impactsOf`, the impact rule, in `model.js`); the map library is in `web/vendor/leaflet/`. |
@@ -297,7 +317,7 @@ A trip that was open when ThrashDash stopped has no `end` line; the next start e
 | [`relay/thrashdash/server.py`](../relay/thrashdash/server.py), [`api.py`](../relay/thrashdash/api.py) | The web server, WebSocket and REST API, and the request guard. |
 | [`relay/thrashdash/store.py`](../relay/thrashdash/store.py), [`validate.py`](../relay/thrashdash/validate.py) | Layout and settings storage, and structural validation. |
 | [`relay/thrashdash/trip.py`](../relay/thrashdash/trip.py) | The trip computer (meters A and B). |
-| [`relay/thrashdash/routeplan.py`](../relay/thrashdash/routeplan.py) | Planning a GPS route: the stops, saved destinations, and sending the route to the game and taking its answer. |
+| [`relay/thrashdash/routeplan.py`](../relay/thrashdash/routeplan.py) | Planning a GPS route: the stops, saved destinations, sending the route to the game and taking its answer, and searching for fuel nearby. |
 | [`web/js/trips/route.js`](../web/js/trips/route.js), [`stops.js`](../web/js/trips/stops.js) | The Route view of the Trips page, and the stop helpers it uses (Node-tested). |
 | [`relay/thrashdash/laps.py`](../relay/thrashdash/laps.py) | Lap and sector timing: the line geometry, the circuit and lap stores and the timer's rules (written at its top). |
 | [`web/js/trips/circuits.js`](../web/js/trips/circuits.js), [`gates.js`](../web/js/trips/gates.js) | The Circuits view of the Trips page, and the line geometry it uses (Node-tested; the same rule as the relay's). |
@@ -313,12 +333,12 @@ A trip that was open when ThrashDash stopped has no `end` line; the next start e
 | [`relay/thrashdash/output.py`](../relay/thrashdash/output.py) | Where messages go when there is no console (the Windows exe). |
 | [`packaging/`](../packaging/) | Everything that builds the AppImage (`build.sh`, `build-in-docker.sh`) and the Windows zip (`build.ps1`, `build-windows.bat`). |
 | [`web/js/app.js`](../web/js/app.js) | The page: loading, scaling, switching, windows, the data loop. |
-| [`web/js/widgets/`](../web/js/widgets/) | One file per widget, plus `index.js` (the registry). |
+| [`web/js/widgets/`](../web/js/widgets/) | One file per widget, plus `index.js` (the registry), and `fit.js`, which shrinks a full panel's text until it fits. |
 | [`web/js/skins/`](../web/js/skins/) | The looks: themes, dials, parts, icons. |
 | [`web/js/editor/`](../web/js/editor/) | The editor, loaded only when you press **E**. |
 | [`web/js/alerts.js`](../web/js/alerts.js), [`economy.js`](../web/js/economy.js), [`units.js`](../web/js/units.js) | Alert rules, fuel formatting, unit conversion. |
-| [`tools/`](../tools/) | Developer tools: template generator, headless screenshot probe, browser test driver, packet listener. |
-| [`docs/`]() | First captures from the real game, and screenshots. |
+| [`tools/`](../tools/) | Developer tools: template and voice generators, headless screenshot probe, browser test driver, packet listener. |
+| [`docs/`](.) | First captures from the real game, and screenshots. |
 
 ### Building the AppImage
 
@@ -356,10 +376,12 @@ packaging\build-windows.bat
 node --test tests/js                                         # front-end logic (Node 22+)
 luajit tests/lua/test_telemetry.lua                          # the mod, against fake game objects
 luajit tests/lua/test_trips.lua                              # the trip log's game side, likewise
+luajit tests/lua/test_directions.lua                         # the directions app's game side, likewise
+luajit tests/lua/test_voice.lua                              # spoken directions, likewise
 .venv/bin/python tools/ui_test.py [--keep-shots DIR]         # drives the real UI in a headless browser
 ```
 
-- The Python tests also run the two Lua tests when `luajit` is installed. As a guide, a full run is about 660 Python tests, 200 Node tests, 80 Lua checks and 560 browser checks.
+- The Python tests also run the two Lua tests when `luajit` is installed. As a guide, a full run is about 900 Python tests, 340 Node tests, 290 Lua checks and 740 browser checks.
 - `ui_test.py` needs Chrome, Chromium or Edge. It starts its own relays with a throwaway data folder, so it never touches your layouts or settings, and it exercises the editor, menus, skins, alerts, trips, windows and the phone view with real mouse and keyboard input.
 - The QR code encoder is cross-checked against Python's `qrcode` package (install `requirements-dev.txt`).
 - `ui_test.py` takes several minutes and uses fixed ports (8771 and a few above, and UDP 24568): run one copy at a time, and stop any test relay left by a run that was interrupted.
@@ -373,6 +395,7 @@ luajit tests/lua/test_trips.lua                              # the trip log's ga
 | `python tools/shot.py URL out.png [--wait N] [--eval JS]` | Screenshot a page in a headless browser, in real time. |
 | `python tools/make_templates.py` | Regenerate the built-in dashboards in `web/layouts/`. |
 | `python tools/make_fonts.py` | Rebuild the bundled fonts. |
+| `python tools/make_voices.py VOICES_FOLDER` | Remake the spoken directions' recordings and `voicedata.lua` with Piper (needs `piper-tts`, the voice models and `ffmpeg`; the file explains how to get them). |
 
 ### Adding things
 
@@ -381,6 +404,8 @@ luajit tests/lua/test_trips.lua                              # the trip log's ga
 - **A dashboard template**: add a function to `tools/make_templates.py` and run it.
 - **A unit type**: add it to `web/js/units.js` and, for a saved setting, to `UNIT_CHOICES` in `relay/thrashdash/validate.py`.
 - **Channel names in the picker**: `web/js/editor/channels.js`.
+- **A spoken phrase**: add it to `PHRASES` in `tools/make_voices.py`, choose it in `mod/lua/ge/extensions/thrashdash/voice.lua`, and run the tool.
+- **A voice**: add it to `VOICES` in `tools/make_voices.py` and run the tool. Check its licence allows redistribution (some voices are non-commercial, or built on one that is), and add its credit to `mod/art/sound/thrashdash/CREDITS.txt`, the README's licence section and the "Spoken directions" text in `packaging/collect_licenses.py`.
 
 ### Conventions
 
@@ -388,7 +413,7 @@ luajit tests/lua/test_trips.lua                              # the trip log's ga
 - No `innerHTML` in the page: the interface is built with DOM calls.
 - Layouts and settings are data, never code: nothing in them is evaluated.
 - Anything that changes state on the relay checks the write rules; anything a phone may not do is hidden *and* refused by the relay.
-- The mod only reads, and must never raise into the game.
+- The mod changes nothing in the game that was not asked for, and must never raise into the game.
 - Comments explain *why*, not *what*.
 
 
@@ -405,6 +430,6 @@ ThrashDash is designed to be safe to leave running on a home computer. In short:
 - **`Origin` checking and write header.** Requests with a foreign `Origin` are refused, and writes must carry `X-ThrashDash`, a header no other website can send (browsers require a preflight that the relay never answers). Bodies are capped at 256 KB, except the two uploads that are meant to be bigger (a GPX import, 20 MB; a backup restore, 512 MB), which are counted as they arrive and refused as soon as they pass the cap.
 - **Safe ids.** Dashboard, window and trip ids match strict patterns, so they can never point outside their folder.
 - **Strict page.** The page ships a strict Content-Security-Policy, loads nothing from the internet (the Trips page, and the live map widget it provides, alone may load map pictures from two named map servers) and builds its interface without `innerHTML`. Imported dashboards are checked twice (structure by the relay, meaning by the page).
-- **The mod** only reads vehicle data and sends UDP to localhost. It never writes files.
+- **The mod** reads vehicle data and the game's world, and talks only to this computer: UDP to localhost, and messages back only from the relay's own address. It changes nothing in the game unless asked (a popup, setting or clearing the GPS route, a place search from the Route view; every value is checked). The one file it writes is the directions app's voice choice, `settings/thrashdashVoice.json` in the game's user folder.
 - **Not provided:** https. The PIN and the sign-in cookie cross your network unencrypted, so the PIN keeps casual visitors out but does not protect against someone who can watch the traffic. The PIN is stored in plain text in `auth.json` (so this computer's menu can show it), readable only by your user. ThrashDash does not inspect or change the computer's firewall.
 
