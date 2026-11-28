@@ -81,7 +81,8 @@ First, install the mod into BeamNG.drive. In a terminal (PowerShell or cmd), in 
 
     .\thrashdash-cli.exe --install-mod
 
-then remove your car in the game and spawn it again. thrashdash-cli.exe is the same program with a console window, for commands
+then restart the game, remove your car and spawn it again. For directions on the game's own screen (spoken if you like), add the
+app "ThrashDash: Directions" with the game's HUD apps editor (Esc, HUD apps). thrashdash-cli.exe is the same program with a console window, for commands
 that print something: --help, --version, --install-mod. Try it without the game first:
 
     .\thrashdash-cli.exe --simulate

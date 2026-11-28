@@ -334,7 +334,9 @@ Progress along the GPS route set in BeamNG.Earth: the destination, the **arrival
 
 At the top it shows the **next turn**: an arrow, how far away it is (in your distance unit: `300 m`, `1.2 km`, or `250 ft`, `0.4 mi`, and "Now" when it is here), and in words: "Turn left onto Oriental Parade", "Keep left at the fork onto Aotea Quay", "At the roundabout take the 2nd exit onto Evans Bay Parade", "Arrive: your destination is on the left". A second maneuver that comes within 300 m after it is added as a quieter "then ..." line. A maneuver stays shown until the car is about 15 m past it. It needs a BeamNG.Earth app new enough to send a route's steps (the API's `routeSteps`); with an older one the rest of the panel works and the next turn is simply not shown. After a wrong turn the steps of the old route are never used: the next turn comes back when the new route's steps arrive. Layout type: `route`. Default size 300 × 340.
 
-Within 800 m of the turn, where the map has the junction's lanes and some are better than others, a row of **lanes** shows under it, left to right, with the ones to be in lit. Many roads have no lane data, and then nothing shows.\n\nWhile there is a stop on the way before the destination, a **Next stop** block shows its name (or its number on the route), how far it is along the route and when you reach it.
+Within 800 m of the turn, where the map has the junction's lanes and some are better than others, a row of **lanes** shows under it, left to right, with the ones to be in lit. Many roads have no lane data, and then nothing shows.
+
+While there is a stop on the way before the destination, a **Next stop** block shows its name (or its number on the route), how far it is along the route and when you reach it.
 
 | Property | Type | What it does | Values |
 |:---|:---|:---|:---|
@@ -344,6 +346,10 @@ Within 800 m of the turn, where the map has the junction's lanes and some are be
 | `showLanes` | on/off | Which lanes to take (needs the next turn shown) | default on |
 | `showName` | on/off | The destination | default on |
 | `showOff` | on/off | The off-route warning | default on |
+
+The same directions can be shown on the **game's own screen**, with an optional voice, by the [ThrashDash: Directions game app](../README.md#directions-on-the-game-screen); it needs no dashboard.
+
+![The Weather, Route height profile and Route and ETA widgets](screenshots/drive-widgets.png)
 
 ### Weather (BeamNG.Earth)
 
@@ -374,6 +380,8 @@ This lap's clock, the gap to your best lap, the last and best laps, and each sec
 | `label` | text | Title (the circuit's name is shown while timing) | up to 20 characters |
 | `showDelta` | on/off | The gap to your best lap | default on |
 | `showSectors` | on/off | The sector times | default on |
+
+With many sectors they wrap onto more rows, and the text shrinks if need be so that everything fits.
 
 ### Trip computer
 

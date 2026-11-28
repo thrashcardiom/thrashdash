@@ -11,11 +11,12 @@
 - **What happened on the way.** Stops (and the places you stopped at), refuels, impacts (marked by how hard you hit, not only by the damage), peak G, how a route you set went, and **waypoints** you drop with a key and add notes to.
 - **A live map.** The Trips page opens each new trip by itself and follows the car; the same map can sit on any dashboard as a widget.
 - **All your driving added up.** A **Stats** view (totals, records, each vehicle's economy), search and favourites, **compare** two drives of the same route, **join** and **cut** trips, delete several at once, **back up** and **restore** the lot, and **import** a drive recorded elsewhere as a GPX file.
-- **Plan a route and follow it.** Send a route with stops to BeamNG.Earth from the Trips page, find **fuel and chargers nearby** and put one next, and see the next turn, the next stop and your arrival time on a dashboard, or the directions **on the game screen** itself.
+- **Plan a route and follow it.** Send a route with stops to BeamNG.Earth from the Trips page, find **fuel and chargers nearby** and put one next, and see the next turn, its lanes, the next stop and your arrival time on a dashboard.
+- **Directions on the game screen, spoken if you like.** A game app shows the next turn at the top of BeamNG's own screen, and can warn you in one of four voices. It works without the ThrashDash program running.
 - **Time your laps.** Draw start and sector lines on a drive you have recorded, and laps are timed from then on.
 - **Take trips with you.** Download a trip as **GPX**, **KML** (Google Earth) or **CSV** (a spreadsheet), or as **one web page** that anyone can open with nothing installed.
 - **Popups in the game** when a trip ends (or starts), and ThrashDash can **start BeamNG.Earth for you** (the newest version in a folder) and quit when it closes.
-- **Dashboards**, the original half: a drag-and-drop editor, eighteen widget types, twelve ready-made dashboards, four looks, tyres, damage, alerts, trip meters, per-vehicle dashboards, and phones and tablets over your network.
+- **Dashboards**, the original half: a drag-and-drop editor, eighteen widget types, twelve ready-made dashboards, four looks, tyres, damage, alerts, trip meters, the weather and the climbs ahead, per-vehicle dashboards, and phones and tablets over your network.
 - **Your windows come back as you left them**, the map window included, and close when ThrashDash does.
 - **No accounts and no cloud.** Everything runs on your computer. The one thing that uses the internet is the map pictures (OpenStreetMap, or EOX's satellite picture); nothing about your trips is sent anywhere.
 
@@ -31,6 +32,7 @@
 - [The trip log](#the-trip-log)
 - [The Trips page](#the-trips-page)
 - [Planning a GPS route](#planning-a-gps-route)
+  - [Directions on the game screen](#directions-on-the-game-screen)
 - [Lap and sector timing](#lap-and-sector-timing)
 - [Taking trips with you](#taking-trips-with-you)
 - [Starting BeamNG.Earth with ThrashDash](#starting-beamngearth-with-thrashdash)
@@ -59,7 +61,8 @@
 | Part | Where | What it does |
 |:---|:---|:---|
 | **Vehicle mod** | [`mod/lua/vehicle/`](mod/lua/vehicle/) | Loaded into every vehicle. Sends that car's data (30 times a second) for the gauges. It reads, never writes. |
-| **Game extension** | [`mod/lua/ge/`](mod/lua/ge/) | Runs in the game itself, only when BeamNG.Earth's level is loaded. Asks BeamNG.Earth where the car is (ten times a second for the live map, once a second for the log), and every second the speed limit, every two the street and place, every ten the weather. It asks the game for the places near a stop, drops a waypoint when you press its key, and shows the popups the relay sends back. |
+| **Game extension** | [`mod/lua/ge/`](mod/lua/ge/) | Runs in the game itself, only when BeamNG.Earth's level is loaded. Asks BeamNG.Earth where the car is (ten times a second for the live map, once a second for the log), and every second the speed limit, every two the street and place, every ten the weather. It sends a planned route (its line, turns, lanes and heights), sets or clears the route and searches for fuel when the Trips page asks, asks the game for the places near a stop, drops a waypoint when you press its key, and shows the popups the relay sends back. |
+| **Directions game app** | [`mod/ui/`](mod/ui/), [`mod/art/sound/`](mod/art/sound/thrashdash/) | Optional: [directions on the game screen](#directions-on-the-game-screen), with recorded voices. It works inside the game, from BeamNG.Earth alone: no relay is needed. |
 | **Relay** | [`relay/`](relay/) | A small Python program. Cuts the stream of positions into trips and writes them to disk, works out each trip's summary, serves the pages and a JSON API, and remembers your windows. |
 | **Pages** | [`web/`](web/) | The Trips page and the dashboards: plain ES modules, no framework, no build step. Everything they need is served by the relay. |
 
@@ -110,6 +113,8 @@ The AppImage is one file that contains the program, Python and the pages. Thrash
    It looks for BeamNG.drive's user folder by itself. If it cannot find it, name the folder: `--install-mod /path/to/BeamNG.drive` (in the game launcher, **Manage User Folder** opens it). It never replaces a link, and it only replaces an earlier *copy* of the mod, never a folder it does not recognise. A copy installed under an earlier name of this program is removed too, otherwise the game would load both and every packet would be sent twice.
 
 4. **Restart the game, and remove your car and spawn it again.** The game loads the trip log's extension when it starts and the vehicle part when a car is spawned.
+
+5. Optional: to see (and hear) directions on the game's own screen, add the [ThrashDash: Directions app](#directions-on-the-game-screen).
 
 Things to know about the AppImage:
 
@@ -389,6 +394,8 @@ Add it once, to the layout you drive with:
 
 To switch it off, remove the app from the layout. A different UI layout needs it added again.
 
+![The Directions app: the next turn with its lanes and next stop, and the voice menu (drawn outside the game)](docs/screenshots/directions-app.png)
+
 **Spoken directions.** While a route is set, press the **speaker button** in the app's top right corner and pick a voice: **Cori** (British woman), an **Australian man**, **Kathleen** or **Mike** (American). It is **off until you pick one**. Picking a voice plays a sample, **−** and **+** set its volume, and **Voice off** silences it. The game remembers your choice.
 
 - Each turn is spoken on the way in at about **300 m** and **100 m**, "In three hundred metres, turn left", and again just before it, "Turn left". Above 80 km/h there is an earlier warning too, at about **800 m**. A warning is left out when the next would follow at once, so a turn close behind another is spoken once or twice.
@@ -508,7 +515,7 @@ ThrashDash is designed to be safe to leave running on a home computer: it listen
 - **The map pictures are the one thing that uses the internet.** The browser asks OpenStreetMap (street map) or EOX (satellite) for pictures of the area on screen, so they can see your address and the area you are looking at, not your trips. OpenStreetMap refuses requests that carry no Referer, so for the Trips page only, the browser is allowed to send the page's *origin* (for example `http://127.0.0.1:8765/`, never the trip or a sign-in token); every other page sends none. The Trips page may load pictures from those two servers and nothing else.
 - **Local by default.** The relay listens on `127.0.0.1` only. With network access on it also listens on this computer's *private* addresses (never `0.0.0.0`, so VPN and public interfaces are not exposed).
 - **Devices on the network need the PIN, and can then only view.** Every change needs this computer. Network access cannot be switched on without a PIN. Guessing is slowed, sign-in is a signed cookie, and other websites cannot reach the relay (`Host` and `Origin` checking, and a header on every write that no other website can send).
-- **A strict page.** A strict Content-Security-Policy, no `innerHTML`, and imported dashboards checked twice. The game mod only reads and sends UDP to localhost.
+- **A strict page.** A strict Content-Security-Policy, no `innerHTML`, and imported dashboards checked twice. The game mod talks only to this computer (UDP to localhost). It changes nothing in the game unless asked: the Route view can set or clear BeamNG.Earth's GPS route and search its places, and the directions app keeps your voice choice in a small settings file in the game's user folder.
 - **Not provided:** https. The PIN keeps casual visitors out; it does not protect against someone who can watch your network.
 
 The full list is in [the reference](docs/reference.md#security).
@@ -532,6 +539,9 @@ Useful command-line options (the full list is in the reference): `--simulate` (f
 | The satellite picture is blurry | It is about 10 m a pixel. Use **Street** for anything close up. |
 | **Send to the game** or **Fuel nearby** says the game is not connected, or did not answer | The BeamNG.Earth level must be loaded and the car have sent a position. After updating ThrashDash run `--install-mod` again, restart the game and respawn the car: an older mod does not answer a search. |
 | **ThrashDash: Directions** is not in the list of game apps, or shows nothing | Run `--install-mod` again and restart the game (the app and its game side load at start). It shows only while a route is set in the BeamNG.Earth level, and only in the UI layout you added it to. `thrashdash_directions` in `beamng.log` names any fault in loading it. |
+| The **Weather** widget says "No weather yet" | The weather is read every ten seconds: give it a moment after the BeamNG.Earth level loads. It needs the current mod (`--install-mod`, then restart the game). |
+| The height profile says "No height data yet" | A route must be set, and BeamNG.Earth must have its heights; they arrive with the route. It needs the current mod. |
+| No lane arrows at a turn | Lanes show only within 800 m, where the map has the junction's lanes and some are better than others. Many roads have no lane data. |
 | The directions app does not speak | Pick a voice with its speaker button (it starts off), and check the app's volume and the game's **Master** slider. The app must be in the layout you are using, and a route set (the speaker button only shows then). |
 | The route panel shows no **Next stop** | It shows only while there is a stop before the destination. It also needs the current mod (`--install-mod`, then restart the game), and the **Show the next stop on the way** box ticked on the widget. |
 | No popups in the game | Press **Send a test popup** (Trips page, **Popups and settings**). It says whether the game could be reached. The game must be in the Earth level and have sent a position, and must have been restarted since the mod was installed or updated. `beamng.log` shows *message from ThrashDash shown* for each one received. |
@@ -564,7 +574,7 @@ Useful command-line options (the full list is in the reference): `--simulate` (f
 ## Known limitations
 
 - **Windows is lightly tested.** The Windows build recipe (`packaging/build.ps1`) has been used to build `thrashdash.exe` and it ran and worked on one Windows machine, but it has seen far less use than the Linux version. If `--install-mod` cannot find the game's user folder, name it yourself.
-- **What has been tried in the real game.** Positions, places, limits, weather, peak G and impacts have been seen in real drives, and so have sending a GPS route, re-routing after a wrong turn, the next stop and the search for fuel nearby (on Linux). Waypoints and the places named at stops have so far been tested against a stand-in (a fake game extension), not the real thing, so report anything that differs. Starting BeamNG.Earth along with ThrashDash has been tried with the real Earth on both Linux and Windows 11.
+- **What has been tried in the real game.** Positions, places, limits, weather, peak G and impacts have been seen in real drives. Waypoints and the places named at stops have so far been tested against a stand-in (a fake game extension), not the real thing, so report anything that differs. Starting BeamNG.Earth along with ThrashDash has been tried with the real Earth on both Linux and Windows 11.
 - **The trip log needs BeamNG.Earth** and was developed against its modding API, version 1.8 (the Earth app 1.9). A future change to that API could stop the log until ThrashDash is updated: the game extension does nothing, harmlessly, when the API is not there.
 - **Speeding is counted only where a limit is posted**, which is about one road in ten in BeamNG.Earth's data. The figure is honest about how much of the trip it covers, but it is not a full picture.
 - **Peak G includes crashes.** It is the strongest force on the car in the trip, from the car's own smoothed acceleration, so a hard impact can be the peak. It is the strongest second, not a single instant.
@@ -572,6 +582,7 @@ Useful command-line options (the full list is in the reference): `--simulate` (f
 - **Wayland** cannot place windows without the opt-in X11 mode.
 - **Electric and hybrid cars** are covered by tests but have not been tried in the real game. Hybrids show the percentage of tank or battery used, not litres or kWh.
 - **Network access** is protected by a PIN but not encrypted (no https), so it deters casual visitors rather than someone watching the network; and phones cannot keep the screen awake without https.
+- **Spoken directions** are in English only, as recorded phrases: street names are not spoken, and the app must be in your game's layout.
 - **Dashboards:** looks cannot yet be made from your own images, and a dashboard is a fixed canvas that scales rather than reflowing for different screen shapes. Showing the game's camera views in a separate window was investigated and dropped: the game offers no fast way to read the picture back.
 - **Not planned for now:** an in-page Google Maps option (Google Earth works through the KML file).
 
