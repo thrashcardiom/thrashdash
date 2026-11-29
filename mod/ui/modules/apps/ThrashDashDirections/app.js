@@ -141,18 +141,108 @@ angular.module('beamng.apps')
   }
 
   // Plays each recording the game side names. Only ThrashDash's own recordings; `refused` is told when the browser will not play.
+  // Each recording also gets a line in beamng.log (thrashdash_voice_app): started, finished, or why the browser would not play it,
+  // so a drive shows whether what the game side asked for was heard. (Only the recording's name and the browser's error name go
+  // into the line of Lua, and both are checked to be plain letters first.)
+  function report (text) {
+    if (!/^[A-Za-z0-9_ .,:=()-]+$/.test(text)) return
+    bngApi.engineLua('log("I", "thrashdash_voice_app", "' + text + '")')
+  }
+
+  // How a recording reaches the player. Played straight from the game's files, the game's browser often fails to load the short
+  // ones ("Turn right": media error 4, the first time or on a replay, while longer ones play; seen in the game, and the same file
+  // that played once failed the next time, so it is the loading and not the file). So each recording's bytes are read once, whole,
+  // and kept: the player is given that copy in memory, which it never has to fetch again. If they cannot be read, the file is played
+  // straight as before. `done(url, straight)` is called with the address to play (at once when it is already known), and `straight`
+  // when reading the bytes was tried and failed.
+  function keeper () {
+    var kept = {}
+    var get = function (src, done) {
+      var entry = kept[src]
+      if (entry && entry.url) return done(entry.url)
+      if (entry) return entry.waiting.push(done)
+      var XHR = typeof XMLHttpRequest === 'function' ? XMLHttpRequest : null
+      var makeUrl = typeof URL !== 'undefined' && URL.createObjectURL
+      if (!XHR || !makeUrl) return done(src)
+      entry = kept[src] = { waiting: [done] }
+      var finish = function (blob) {
+        var url = null
+        try { if (blob && blob.size > 0) url = URL.createObjectURL(blob) } catch (e) { url = null }
+        if (url) entry.url = url
+        else delete kept[src] // (tried again next time; this time the file is played straight)
+        entry.waiting.forEach(function (f) { f(url || src, !url) })
+      }
+      try {
+        var x = new XHR()
+        x.open('GET', src)
+        x.responseType = 'blob'
+        x.onload = function () { finish((x.status === 200 || x.status === 0) ? x.response : null) }
+        x.onerror = function () { finish(null) }
+        x.send()
+      } catch (e) {
+        finish(null)
+      }
+    }
+    // a copy that failed is read again next time
+    get.drop = function (src) {
+      var entry = kept[src]
+      if (!entry || !entry.url) return
+      delete kept[src]
+      try { URL.revokeObjectURL(entry.url) } catch (e) {}
+    }
+    return get
+  }
+
+  // A recording is loaded once and played again from then on. Should a copy still fail (a media error, or NotSupportedError when
+  // played), it is thrown away, its bytes read again, and it is tried once more at once.
   function player (refused) {
     var held = {}
+    var bytes = keeper()
+    var load = function (src, url, clip) {
+      var audio = new Audio(url)
+      if (audio.addEventListener) {
+        audio.addEventListener('ended', function () { audio.wanted = 0; report('finished ' + clip) })
+        audio.addEventListener('error', function () {
+          report('could not load ' + clip + ' (media error ' + ((audio.error && audio.error.code) || '?') + ')')
+          if (held[src] !== audio) return
+          delete held[src]
+          bytes.drop(src)
+          if (audio.wanted) start(src, clip, audio.wanted, false) // (it was to be heard now: once more, freshly loaded)
+        })
+      }
+      return audio
+    }
+    var start = function (src, clip, volume, retry) {
+      bytes(src, function (url, straight) {
+        var audio = held[src]
+        if (!audio || audio.error) audio = held[src] = load(src, url, clip)
+        audio.wanted = retry ? volume : 0 // (an error now is answered by one fresh try, not more)
+        audio.volume = volume
+        audio.currentTime = 0
+        var playing = audio.play()
+        if (playing && playing.then) {
+          playing.then(function () {
+            refused(false)
+            report('playing ' + clip + ' at volume ' + audio.volume + (straight ? ' (from the file: its bytes could not be read)' : ''))
+          }, function (e) {
+            var name = String((e && e.name) || 'unknown error').replace(/[^A-Za-z]/g, '')
+            if (name === 'NotAllowedError') refused(true)
+            if (retry && name !== 'NotAllowedError' && name !== 'AbortError' && held[src] === audio) {
+              report('could not play ' + clip + ': ' + name + ', loading it again')
+              delete held[src]
+              bytes.drop(src)
+              start(src, clip, volume, false)
+              return
+            }
+            report('could not play ' + clip + ': ' + name)
+          })
+        }
+      })
+    }
     return function (sound) {
       var src = sound && sound.src
       if (typeof src !== 'string' || !/^\/art\/sound\/thrashdash\/[a-z0-9-]+\/[a-z0-9_]+\.ogg$/.test(src)) return
-      var audio = held[src] || (held[src] = new Audio(src))
-      audio.volume = Math.max(0, Math.min(1, Number(sound.volume) || 0))
-      audio.currentTime = 0
-      var playing = audio.play()
-      if (playing && playing.then) {
-        playing.then(function () { refused(false) }, function (e) { if (e && e.name === 'NotAllowedError') refused(true) })
-      }
+      start(src, src.slice(src.lastIndexOf('/') + 1, -4), Math.max(0, Math.min(1, Number(sound.volume) || 0)), true)
     }
   }
 

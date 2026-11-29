@@ -43,6 +43,17 @@ local function number(v)
   return nil
 end
 
+-- A line in beamng.log for each recording played, and for words dropped before they were said (and why), so a drive can be checked.
+local function note(text)
+  local write = rawget(_G, "log")
+  if write then pcall(write, "I", "thrashdash_voice", text) end
+end
+
+local function drop(why)
+  if #queue > 0 then note("dropped " .. table.concat(queue, " ") .. " (" .. why .. ")") end
+  queue = {}
+end
+
 function M.settings()
   return { voice = chosen, volume = volume, voices = data.voices }
 end
@@ -68,13 +79,15 @@ end
 
 -- Forget what is waiting to be said (a new voice, a re-route, the app gone).
 function M.hush()
-  queue, sampling = {}, false
+  drop("hushed: the app went or the voice changed")
+  sampling = false
 end
 
 -- Say these recordings after whatever is playing now; anything still waiting is out of date and is dropped.
 function M.say(clips)
   if chosen == "off" then return end
-  queue, sampling = {}, false
+  drop("newer words: " .. table.concat(clips, " "))
+  sampling = false
   for _, clip in ipairs(clips) do
     if data.clips[chosen][clip] then queue[#queue + 1] = clip end
   end
@@ -121,6 +134,7 @@ function M.tick(clock)
   if gh and gh.trigger and pcall(gh.trigger, "ThrashDashVoice", { src = FOLDER .. chosen .. "/" .. clip .. ".ogg", volume = M.level() }) then
     played = played + 1
     busyUntil = clock + data.clips[chosen][clip] + GAP_S
+    note("said " .. clip)
   end
 end
 
@@ -230,7 +244,7 @@ end
 -- The route is gone: what was said belongs to it.
 function M.forget()
   said = {}
-  if not sampling then queue = {} end -- (a sample asked for with no route set is still heard)
+  if not sampling then drop("the route is gone") end -- (a sample asked for with no route set is still heard)
 end
 
 function M.status()

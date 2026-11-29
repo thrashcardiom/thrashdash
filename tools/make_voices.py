@@ -103,8 +103,11 @@ def main():
                     w.setsampwidth(2)
                     w.setframerate(rate)
                     w.writeframes(samples.tobytes())
+                # (-page_duration: Ogg pages of 0.2 s, not ffmpeg's 1 s. A recording shorter than a page has all its sound on the one
+                # page that also ends the stream, and the game's browser often will not load such a file: "Turn right" failed with
+                # media error 4 while the longer recordings played.)
                 subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(plain), "-ac", "1", "-c:a", "libvorbis", "-q:a", "4",
-                                "-map_metadata", "-1", str(folder / f"{clip}.ogg")], check=True)
+                                "-page_duration", "200000", "-map_metadata", "-1", str(folder / f"{clip}.ogg")], check=True)
                 durations[name][clip] = round(len(samples) / rate, 3)
         print(f"{name}: {len(CLIPS)} recordings, {sum(durations[name].values()):.0f} s, {sum(f.stat().st_size for f in folder.iterdir()) // 1024} KB")
 

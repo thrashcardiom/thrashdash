@@ -26,12 +26,14 @@ local STEP_PASSED_M = 15 -- a maneuver stays "next" until the car is this far pa
 local THEN_WITHIN_M = 300 -- the maneuver after is mentioned only when it comes this soon
 local LANES_WITHIN_M = 800 -- lanes show this close to their maneuver
 local MAX_LANES = 8
+local GONE_AFTER_S = 2.0 -- a route missing from gps() this long has been cleared; a shorter gap is a blip and is ridden out
 
 local clock, sinceUpdate = 0, 0
 local helloAt = nil -- when the app last said it is on screen, or nil
 local sentKey, sentAt = nil, -1000
 local route = nil -- { version, dist, steps } of the plan being followed
 local lastVersion, planUntil, planAgain = nil, 0, false
+local missingSince = nil -- when gps() stopped giving a route, or nil while it gives one
 local sends = 0
 
 local function call(f, ...)
@@ -235,10 +237,15 @@ local function compose()
   if not a or call(a.inWorld) ~= true then return { show = false } end
   local gps = call(a.gps)
   if type(gps) ~= "table" then
+    -- The panel hides at once, but what has been said and the words still waiting (the "turn left" after "In 100 metres") are
+    -- kept through a short gap: one empty answer must not make the voice start the maneuver over, and drop its direction.
+    missingSince = missingSince or clock
+    if route and clock - missingSince < GONE_AFTER_S then return { show = false } end
     route, lastVersion, planUntil = nil, nil, 0
     voice.forget()
     return { show = false }
   end
+  missingSince = nil
   local version = number(gps.routeVersion) or 0
   if clock >= planUntil then planUntil = 0 end
   local starting = planUntil == 0

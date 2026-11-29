@@ -20,16 +20,27 @@ class Node {
   all() { return [this, ...this.children.flatMap((c) => c.all())]; }
 }
 
-function open() {
+// `withRead`: the browser can read a file's bytes (XMLHttpRequest and blob addresses); each request waits in `requests` to be answered.
+function open({ withRead = false } = {}) {
   let factory;
   let directive;
   const calls = [];
   const timers = [];
   const sounds = [];
+  const requests = [];
+  const revoked = [];
   let refuse = null;
+  let blobs = 0;
+  class XMLHttpRequest {
+    open(method, url) { Object.assign(this, { method, url }); }
+    send() { requests.push(this); }
+    answer(status, size) { this.status = status; this.response = size ? { size } : null; this.onload(); }
+  }
+  // (`broken`: this copy fails as the game's browser was seen to: every play refused with that error)
   class Audio {
-    constructor(src) { Object.assign(this, { src, volume: 1, currentTime: 5, plays: 0 }); sounds.push(this); }
-    play() { this.plays++; return { then: (ok, no) => (refuse ? no({ name: refuse }) : ok()) }; }
+    constructor(src) { Object.assign(this, { src, volume: 1, currentTime: 5, plays: 0, on: {} }); sounds.push(this); }
+    addEventListener(name, f) { this.on[name] = f; }
+    play() { this.plays++; const no = this.broken || refuse; return { then: (ok, fail) => (no ? fail({ name: no }) : ok()) }; }
   }
   const context = {
     Audio,
@@ -39,13 +50,17 @@ function open() {
     setInterval: (f) => timers.push(f),
     clearInterval: () => { timers.length = 0; },
   };
+  if (withRead) {
+    context.XMLHttpRequest = XMLHttpRequest;
+    context.URL = { createObjectURL: () => `blob:copy-${++blobs}`, revokeObjectURL: (u) => revoked.push(u) };
+  }
   vm.runInNewContext(readFileSync(`${APP}/app.js`, "utf8"), context);
   const host = new Node("div");
   const on = {};
   factory().link({ $on: (name, f) => (on[name] = f) }, [host]);
   const svg = host.children[0];
   return {
-    directive, calls, timers, svg, sounds,
+    directive, calls, timers, svg, sounds, requests, revoked,
     play: (sound) => on.ThrashDashVoice({}, sound),
     refuse: (name) => { refuse = name; },
     send: (data) => on.ThrashDashDirections({}, data),
@@ -199,6 +214,82 @@ test("it plays nothing but ThrashDash's own recordings", () => {
   for (const src of [undefined, 5, "http://example.com/x.ogg", "/art/sound/other/x.ogg", "/art/sound/thrashdash/../../x.ogg", "/art/sound/thrashdash/mike/x.mp3", "/art/sound/thrashdash/mike/a b.ogg"]) a.play({ src, volume: 1 });
   a.play(undefined);
   assert.equal(a.sounds.length, 0);
+});
+
+test("a recording the browser can no longer replay is loaded afresh and played at once, and every play is logged", () => {
+  const a = open();
+  const TURN_LEFT = { src: "/art/sound/thrashdash/kathleen/turn_left.ogg", volume: 0.09 };
+  a.play(TURN_LEFT);
+  assert.match(a.calls.at(-1), /^log\("I", "thrashdash_voice_app", "playing turn_left at volume 0\.09"\)$/);
+  a.sounds[0].on.ended();
+  assert.match(a.calls.at(-1), /"finished turn_left"/);
+  a.sounds[0].broken = "NotSupportedError"; // (as in the game: fine the first time, refused on every replay after)
+  a.play(TURN_LEFT);
+  assert.equal(a.sounds.length, 2, "a fresh copy is loaded");
+  assert.deepEqual([a.sounds[1].plays, a.sounds[1].volume], [1, 0.09], "and played straight away, at the same volume");
+  assert.ok(a.calls.some((c) => /could not play turn_left: NotSupportedError, loading it again/.test(c)));
+  assert.match(a.calls.at(-1), /"playing turn_left at volume 0\.09"/);
+  a.play(TURN_LEFT);
+  assert.deepEqual([a.sounds.length, a.sounds[1].plays], [2, 2], "the fresh copy is kept for next time");
+});
+
+test("a load error while a recording is to be heard brings one fresh copy, but not after it has finished", () => {
+  const a = open();
+  a.play({ src: "/art/sound/thrashdash/kathleen/turn_left.ogg", volume: 1 });
+  a.sounds[0].error = { code: 4 };
+  a.sounds[0].on.error();
+  assert.ok(a.calls.some((c) => /could not load turn_left \(media error 4\)/.test(c)));
+  assert.deepEqual([a.sounds.length, a.sounds[1].plays], [2, 1], "loaded again and played");
+  a.sounds[1].error = { code: 4 };
+  a.sounds[1].on.error();
+  assert.equal(a.sounds.length, 2, "only once: a file that will not load is not tried for ever");
+  a.play({ src: "/art/sound/thrashdash/kathleen/m100.ogg", volume: 1 });
+  a.sounds[2].on.ended();
+  a.sounds[2].error = { code: 4 };
+  a.sounds[2].on.error();
+  assert.equal(a.sounds.length, 3, "an error after it was heard does not play it again");
+  a.play({ src: "/art/sound/thrashdash/kathleen/m100.ogg", volume: 1 });
+  assert.deepEqual([a.sounds.length, a.sounds[3].plays], [4, 1], "but the next time it is asked for, a fresh copy plays");
+});
+
+test("a recording's bytes are read once and it is played from that copy in memory, not streamed from the file", () => {
+  const a = open({ withRead: true });
+  const TURN_RIGHT = { src: "/art/sound/thrashdash/kathleen/turn_right.ogg", volume: 0.09 };
+  a.play(TURN_RIGHT);
+  assert.deepEqual([a.requests.length, a.requests[0].method, a.requests[0].url, a.requests[0].responseType], [1, "GET", TURN_RIGHT.src, "blob"]);
+  assert.equal(a.sounds.length, 0, "nothing plays until the bytes are there");
+  a.requests[0].answer(0, 8295); // (the game's own files answer with status 0)
+  assert.deepEqual([a.sounds.length, a.sounds[0].src, a.sounds[0].plays], [1, "blob:copy-1", 1]);
+  assert.match(a.calls.at(-1), /"playing turn_right at volume 0\.09"\)$/);
+  a.play(TURN_RIGHT);
+  assert.deepEqual([a.requests.length, a.sounds.length, a.sounds[0].plays], [1, 1, 2], "read once, played again from memory");
+});
+
+test("a copy in memory that fails is read again; bytes that cannot be read are played from the file", () => {
+  const a = open({ withRead: true });
+  const TURN_RIGHT = { src: "/art/sound/thrashdash/kathleen/turn_right.ogg", volume: 1 };
+  a.play(TURN_RIGHT);
+  a.requests[0].answer(0, 8295);
+  a.sounds[0].error = { code: 4 };
+  a.sounds[0].on.error();
+  assert.deepEqual([a.requests.length, a.revoked], [2, ["blob:copy-1"]], "the failed copy is let go and the bytes read again");
+  a.requests[1].answer(0, 8295);
+  assert.deepEqual([a.sounds.length, a.sounds[1].src, a.sounds[1].plays], [2, "blob:copy-2", 1]);
+  const b = open({ withRead: true });
+  b.play({ src: "/art/sound/thrashdash/kathleen/m100.ogg", volume: 1 });
+  b.requests[0].answer(404, 0);
+  assert.deepEqual([b.sounds.length, b.sounds[0].src], [1, "/art/sound/thrashdash/kathleen/m100.ogg"], "played from the file instead");
+  assert.match(b.calls.at(-1), /from the file: its bytes could not be read/);
+  b.play({ src: "/art/sound/thrashdash/kathleen/m100.ogg", volume: 1 });
+  assert.equal(b.requests.length, 2, "and the bytes are tried again next time");
+});
+
+test("a play that keeps failing is tried only once more", () => {
+  const a = open();
+  a.refuse("NotSupportedError");
+  a.play({ src: "/art/sound/thrashdash/mike/m300.ogg", volume: 1 });
+  assert.equal(a.sounds.length, 2);
+  assert.match(a.calls.at(-1), /"could not play m300: NotSupportedError"/);
 });
 
 test("when the browser will not play until clicked, the speaker button says so", () => {

@@ -241,5 +241,25 @@ end
 check("every recording asked for is there, with its length, in all four voices", #data.voices == 4 and count > 180 and #missing == 0, table.concat(missing, " "):sub(1, 200))
 check("straight on and a change of road name are not announced", V.phrase({ type = "new name" }) == nil and V.phrase({ type = "turn", modifier = "straight" }) == nil and V.phrase({ type = "exit roundabout" }) == nil)
 
+-- A moment with no answer from BeamNG.Earth (gps() empty) is ridden out: the direction waiting behind "In 100 metres" is still
+-- said, once, and the turn is not started over. (Without this, every blip dropped the direction and said the distance again.)
+load({ voice = "kathleen" })
+at(1210)
+local n = #played
+local saved = gps
+gps.remaining = plan.dist - 1395
+for _ = 1, 100 do if #played > n then break end run(0.05) end
+gps = nil
+run(0.5)
+gps = saved
+run(5)
+check("a moment with no route from BeamNG.Earth keeps the direction, and does not repeat the distance", heard(n + 1) == "m100 turn_left", heard(n + 1))
+n = #played
+gps = nil
+run(3)
+gps = saved
+run(5)
+check("but a route gone for longer is forgotten: set again, its turn is spoken afresh", heard(n + 1) == "m100 turn_left", heard(n + 1))
+
 print(string.format("%d passed, %d failed", passed, failed))
 os.exit(failed == 0 and 0 or 1)

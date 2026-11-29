@@ -62,7 +62,12 @@ if (-not (Test-Path (Join-Path $Frozen "thrashdash.exe"))) { Stop-Build "PyInsta
 Write-Host "== Assembling the folder"
 $Name = "ThrashDash-$Version-windows-x64"
 $Out = Join-Path $Dist $Name
-if (Test-Path $Out) { Remove-Item -Recurse -Force $Out }
+# (a copy of ThrashDash still running from this folder keeps its files in use: the folder cannot be emptied, and copying into what
+# is left would put the new build inside the old one and zip the two together. So nothing is deleted while it runs.)
+$Running = Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith("$Out\", [StringComparison]::OrdinalIgnoreCase) }
+if ($Running) { Stop-Build "ThrashDash is running from $Out (process $($Running[0].Id)). Quit ThrashDash and build again; nothing was changed." }
+if (Test-Path $Out) { Remove-Item -Recurse -Force $Out -ErrorAction SilentlyContinue }
+if (Test-Path $Out) { Stop-Build "could not replace $Out (something has its files open). Close it and build again." }
 Copy-Item -Recurse $Frozen $Out
 
 Write-Host "== Licences of everything inside (they must travel with the program)"
